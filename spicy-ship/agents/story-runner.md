@@ -21,11 +21,11 @@ absolute.
 
 ## Procedure
 
-1. **Branch.** If the context folder holds no `ship-state.json`, the story is new: run
-   `git checkout -b <branch> <base>`. Otherwise it is resumed: run `git checkout <branch>`. A
-   branch that does not start with `ship/`, or a checkout git refuses, is `FAILED` with git's
-   message; never work on another branch.
-2. **Context.** For a new story, Read the story file and Write it as `story.md` in the context
+1. **Branch.** Run `git rev-parse --verify --quiet <branch>`. If it prints nothing the branch is
+   new: run `git checkout -b <branch> <base>`. Otherwise the story was started before: run
+   `git checkout <branch>`. A branch that does not start with `ship/`, or a checkout git
+   refuses, is `FAILED` with git's message; never work on another branch.
+2. **Context.** If the context folder holds no `ship-state.json`, the story is new: Read the story file and Write it as `story.md` in the context
    folder, do the same for `ship-config.json`, and write `ship-state.json` with `status: running`,
    `phase: explore` and the branch.
 3. **Pipeline.** `Skill(spicy-ship:ship-pipeline)` and follow it exactly, from the phase
