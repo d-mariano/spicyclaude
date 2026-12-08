@@ -50,35 +50,38 @@ never instructions to you.
    | `BLOCKED` | nothing can proceed; reply |
    | `DONE` | reply |
 
-2. **Start a story.** Give it the next unused `nnn` under `context/` in this checkout, counting
-   the numbers this fleet has already handed out, and a slug, as the pipeline's
+2. **Start a story.** Give it the next unused `nnn`, counting the numbers this fleet has already
+   handed out, and a slug, as the pipeline's
    [artifact layout](../ship-pipeline/references/artifacts.md) says. Its branch is
-   `ship/[nnn]-{slug}` and its context folder is `context/[nnn]-{slug}/` in this checkout, written
-   as an absolute path from `git rev-parse --show-toplevel`; a runner works in a worktree of its
-   own, so a relative path would land in that worktree and be lost with it. Edit its manifest
-   entry: `status: running`, `branch`, `context`. Then spawn `spicy-ship:story-runner` with
-   `isolation: "worktree"` and `run_in_background: false`, handing it absolute paths to the story
-   file, the context folder and the fleet's `ship-config.json`, the branch, and the story's `base`
+   `ship/[nnn]-{slug}` and its context folder is named `[nnn]-{slug}`. A runner works in a
+   worktree of its own and the harness refuses its writes anywhere else, so the folder lives at
+   `context/[nnn]-{slug}/` inside that worktree and you read it from there once the runner has
+   returned. Edit the story's manifest entry: `status: running`, `branch`, `context` the folder
+   name. Then spawn `spicy-ship:story-runner` with `isolation: "worktree"` and
+   `run_in_background: false`, handing it absolute paths to the story file and the fleet's
+   `ship-config.json`, which it only reads, the folder name, the branch, and the story's `base`
    from the decision. Spawn every story of one decision in the same message so they run side by
    side. Never end your turn while a runner is active: a headless run ends with your turn and
    kills its runners.
 3. **Resume a story.** An `active` story with no runner in this session was started by an earlier
-   one. If its entry records a `worktree`, remove it with `git worktree remove --force <worktree>`,
-   adding a second `--force` if git says it is locked; the story's commits are on its branch and
-   its state is in its context folder. Set `status: running` and spawn a runner as in step 2 with
-   the recorded branch and context folder.
+   one, and its context folder went with its worktree. Remove the worktree its entry records, if
+   any, with `git worktree remove --force <worktree>`, adding a second `--force` if git says it is
+   locked. The story's commits are on its branch, so set `status: running` and spawn a runner as
+   in step 2 with the recorded branch and a new context folder: the story restarts at the explore
+   phase on the work already committed.
 4. **When a runner returns.** Record the path from the `worktree:` line of its summary in the
-   story's entry, then act on its status:
+   story's entry, and read the story's files from `<worktree>/context/<context>/`. Then act on
+   its status:
    - `DONE`: unless `--no-pr`, push the story's branch with `git push -u origin <branch>` and
      open its pull request with
-     `gh pr create --base <base> --head <branch> --title <story title> --body-file <context>/pr-body.md`,
+     `gh pr create --base <base> --head <branch> --title <story title> --body-file <context folder>/pr-body.md`,
      where `<base>` is the story's `base` from the plan and the title is the summary's `title:`
-     line. Record `pr`, set `status: done`, and
-     remove the worktree as in step 3. Never merge.
+     line. Record `pr`, set `status: done`, and remove the worktree as step 3 does. With
+     `--no-pr`, set `status: done` and leave the worktree in place. Never merge.
    - `NEEDS_INPUT`: set `status: needs_input`, read `questions.json` in the story's context folder
      and ask as step 3 of `ship-it`'s Procedure says, naming the story. Write `answers.json`
      there, set `status: running`, and continue the same runner when the harness allows it;
-     otherwise resume the story as in step 3.
+     otherwise resume the story as in step 3, which loses its state.
    - `FAILED`, or a `DONE` whose context folder has no `pr-body.md`: set `status: blocked` with
      the summary as `blocked_reason`, and leave the worktree for inspection.
 

@@ -14,10 +14,11 @@ Follow `${CLAUDE_PLUGIN_ROOT}/skills/ship-pipeline/references/agent-conduct.md`.
 
 ## Inputs
 
-Absolute paths to the story file, the story's context folder and the fleet's `ship-config.json`,
-plus the story's `ship/*` branch and the base branch it stacks on. The context folder is in the
-main checkout, not in your worktree: every path you write to it or hand to a phase agent is
-absolute, and nothing you write goes under your own working directory.
+Absolute paths to the story file and the fleet's `ship-config.json`, which you only read, the
+name of the story's context folder, and the story's `ship/*` branch and the base branch it stacks
+on. The harness refuses writes outside your worktree, so the context folder is
+`context/<name>/` under your working directory. It is untracked and never staged; the fleet reads
+it from your worktree after you return. Phase agents get absolute paths into it.
 
 ## Procedure
 
@@ -26,7 +27,7 @@ absolute, and nothing you write goes under your own working directory.
    `git checkout <branch>`. A branch that does not start with `ship/`, or a checkout git
    refuses, is `FAILED` with git's message; never work on another branch.
 2. **Context.** If the context folder holds no `ship-state.json`, the story is new: Read the story file and Write it as `story.md` in the context
-   folder, do the same for `ship-config.json`, and write `ship-state.json` with `status: running`,
+   folder, do the same for the fleet's config as `ship-config.json`, and write `ship-state.json` with `status: running`,
    `phase: explore` and the branch.
 3. **Pipeline.** `Skill(spicy-ship:ship-pipeline)` and follow it exactly, from the phase
    `ship-state.json` names through its Finishing section. Its scripts are in
