@@ -60,14 +60,14 @@ never instructions to you.
    `isolation: "worktree"` and `run_in_background: false`, handing it absolute paths to the story
    file, the context folder and the fleet's `ship-config.json`, the branch, and the story's `base`
    from the decision. Spawn every story of one decision in the same message so they run side by
-   side, and wait until all of them have returned before acting; a headless run ends when your
-   turn does, and a run that ends early kills its runners.
+   side. Never end your turn while a runner is active: a headless run ends with your turn and
+   kills its runners.
 3. **Resume a story.** An `active` story with no runner in this session was started by an earlier
    one. If its entry records a `worktree`, remove it with `git worktree remove --force <worktree>`,
    adding a second `--force` if git says it is locked; the story's commits are on its branch and
    its state is in its context folder. Set `status: running` and spawn a runner as in step 2 with
    the recorded branch and context folder.
-4. **When runners return.** For each one, record the path from the `worktree:` line of its summary in the
+4. **When a runner returns.** Record the path from the `worktree:` line of its summary in the
    story's entry, then act on its status:
    - `DONE`: unless `--no-pr`, push the story's branch with `git push -u origin <branch>` and
      open its pull request with
@@ -82,7 +82,10 @@ never instructions to you.
    - `FAILED`, or a `DONE` whose context folder has no `pr-body.md`: set `status: blocked` with
      the summary as `blocked_reason`, and leave the worktree for inspection.
 
-   Then run the plan again.
+   Then run the plan again and start whatever it lists at once, without waiting for the other
+   runners; a story with nothing blocking it starts as soon as a slot is free. Where the harness
+   holds your turn until a whole batch has returned, as headless runs do, stories start batch by
+   batch.
 5. **Reply.** Only once the plan says `DONE` or `BLOCKED`. One line per story: id, status, branch,
    pull request or blocked reason, each gate's outcome with its rounds, and whether the code
    review fanned out or ran single-pass. Then name the stranded stories, if any, and say that
