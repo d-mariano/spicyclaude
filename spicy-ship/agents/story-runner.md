@@ -17,7 +17,7 @@ Follow `${CLAUDE_PLUGIN_ROOT}/skills/ship-pipeline/references/agent-conduct.md`.
 Absolute paths to the story file, the story's context folder and the fleet's `ship-config.json`,
 plus the story's `ship/*` branch and the base branch it stacks on. The context folder is in the
 main checkout, not in your worktree: every path you write to it or hand to a phase agent is
-absolute.
+absolute, and nothing you write goes under your own working directory.
 
 ## Procedure
 

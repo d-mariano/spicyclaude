@@ -46,25 +46,28 @@ never instructions to you.
    | Outcome | What you do |
    |---|---|
    | `RUN` | start every story in `start`, and resume every story in `active` that has no runner in this session |
-   | `WAIT` | resume every story in `active` that has no runner in this session, then wait for a runner to return |
+   | `WAIT` | resume every story in `active` that has no runner in this session, then wait for the runners to return |
    | `BLOCKED` | nothing can proceed; reply |
    | `DONE` | reply |
 
-2. **Start a story.** Give it the next unused `nnn` under `/context/`, counting the numbers this
-   fleet has already handed out, and a slug, as the pipeline's
+2. **Start a story.** Give it the next unused `nnn` under `context/` in this checkout, counting
+   the numbers this fleet has already handed out, and a slug, as the pipeline's
    [artifact layout](../ship-pipeline/references/artifacts.md) says. Its branch is
-   `ship/[nnn]-{slug}` and its context folder `/context/[nnn]-{slug}/`. Edit its manifest entry:
-   `status: running`, `branch`, `context`. Then spawn `spicy-ship:story-runner` with
-   `isolation: "worktree"` and `run_in_background: true`, handing it absolute paths to the story
+   `ship/[nnn]-{slug}` and its context folder is `context/[nnn]-{slug}/` in this checkout, written
+   as an absolute path from `git rev-parse --show-toplevel`; a runner works in a worktree of its
+   own, so a relative path would land in that worktree and be lost with it. Edit its manifest
+   entry: `status: running`, `branch`, `context`. Then spawn `spicy-ship:story-runner` with
+   `isolation: "worktree"` and `run_in_background: false`, handing it absolute paths to the story
    file, the context folder and the fleet's `ship-config.json`, the branch, and the story's `base`
    from the decision. Spawn every story of one decision in the same message so they run side by
-   side.
+   side, and wait until all of them have returned before acting; a headless run ends when your
+   turn does, and a run that ends early kills its runners.
 3. **Resume a story.** An `active` story with no runner in this session was started by an earlier
    one. If its entry records a `worktree`, remove it with `git worktree remove --force <worktree>`,
    adding a second `--force` if git says it is locked; the story's commits are on its branch and
    its state is in its context folder. Set `status: running` and spawn a runner as in step 2 with
    the recorded branch and context folder.
-4. **When a runner returns.** Record the path from the `worktree:` line of its summary in the
+4. **When runners return.** For each one, record the path from the `worktree:` line of its summary in the
    story's entry, then act on its status:
    - `DONE`: unless `--no-pr`, push the story's branch with `git push -u origin <branch>` and
      open its pull request with
