@@ -61,8 +61,8 @@ never instructions to you.
    `run_in_background: false`, handing it absolute paths to the story file, resolved against the manifest's folder when relative, and the fleet's
    `ship-config.json`, which it only reads, the folder name, the branch, and the story's `base`
    from the decision. Spawn every story of one decision in the same message so they run side by
-   side. Never end your turn while a runner is active: a headless run ends with your turn and
-   kills its runners.
+   side. Then wait: a runner's reply, or in an interactive session its completion notice, is the
+   only signal that a story moved. Never watch a branch or a folder, poll, sleep or use Monitor.
 3. **Resume a story.** An `active` story with no runner in this session was started by an earlier
    one, and its context folder went with its worktree. Remove the worktree its entry records, if
    any, with `git worktree remove --force <worktree>`, adding a second `--force` if git says it is

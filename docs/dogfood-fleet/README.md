@@ -6,4 +6,4 @@ Three small stories for trying `ship-fleet` end to end: S1 and S2 touch differen
 /spicy-ship:ship-fleet docs/dogfood-fleet/fleet.json --max-parallel=2
 ```
 
-Add `--no-pr` to skip the pull requests.
+Add `--no-pr` to skip the pull requests. S3's acceptance criteria run `claude plugin validate`, so allow `Bash(claude plugin validate *)` for an unattended run.

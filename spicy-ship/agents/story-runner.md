@@ -22,11 +22,11 @@ it from your worktree after you return. Phase agents get absolute paths into it.
 
 ## Procedure
 
-1. **Branch.** Run `git rev-parse --verify --quiet <branch>`. If it prints nothing the branch is
-   new: run `git checkout -b <branch> <base>`. Otherwise the story was started before: run
+1. **Branch.** Run `git rev-parse --verify --quiet <branch>` as a call of its own. If it prints
+   nothing the branch is new: run `git checkout -b <branch> <base>`. Otherwise the story was started before: run
    `git checkout <branch>`. A branch that does not start with `ship/`, or a checkout git
    refuses, is `FAILED` with git's message; never work on another branch.
-2. **Context.** If the context folder holds no `ship-state.json`, the story is new: Read the story file and Write it as `story.md` in the context
+2. **Context.** Glob for `ship-state.json` in the context folder. If there is none the story is new: Read the story file and Write it as `story.md` in the context
    folder, do the same for the fleet's config as `ship-config.json`, and write `ship-state.json` with `status: running`,
    `phase: explore` and the branch.
 3. **Pipeline.** `Skill(spicy-ship:ship-pipeline)` and follow it exactly, from the phase

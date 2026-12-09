@@ -74,6 +74,9 @@ fails the gate too, set `status: blocked` with the gate's message and stop.
 - `DONE`: record the artifact in `ship-state.json` and move on. The agent has already appended its
   `decisions` to `decisions.md`; the envelope copy is for your reply and the PR summary, never for
   writing to the log a second time.
+- A `status` that is none of the three is a contract violation, however finished the work looks.
+  Send the same agent back once to restate its envelope with a valid status and to append its
+  `decisions` to `decisions.md` if it has not; a second invalid envelope is `FAILED`.
 - `NEEDS_INPUT`: write the envelope's `questions` array to `questions.json` as it is, with the
   agent's phase alongside (`{"phase": "planner", "questions": [...]}`), set `status: needs_input`,
   then apply `question-policy` for the resolved mode. After answers exist in `answers.json`,

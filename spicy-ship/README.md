@@ -51,6 +51,7 @@ Standard library only, so they run wherever Claude Code runs.
 
 - `scripts/ship_config.py` resolves configuration and prints JSON. With `--gate-flags=plan|code` it prints that reviewer's `review_gate.py` flags on one line instead, and with `--from=<ship-config.json>` it renders them from a story's frozen config rather than resolving again.
 - `scripts/review_gate.py` validates a round's findings and prints the loop decision. After round 1 it needs `--prior` (the previous round's findings) and `--fixes` (the fixer's resolutions for that round).
+- `scripts/conduct_guard.py` is a `PreToolUse` hook, wired in `hooks/hooks.json`. It refuses a Bash call from any `spicy-ship` agent that is not one plain command, so a broken conduct rule fails at once instead of prompting.
 - `scripts/fleet_plan.py` validates a fleet manifest, a list of stories with their dependencies, and prints which stories start now and the branch each stacks on. Stories that do not depend on each other start together, up to `--max-parallel`.
 
 Run the tests with:
@@ -64,10 +65,10 @@ python3 -m unittest discover -s spicy-ship/scripts/tests -t spicy-ship/scripts
 Phase agents follow the [conduct rules](skills/ship-pipeline/references/agent-conduct.md) for the shell and the file tools. They also load the craft skills by name, and the explorer and planner fetch from the web. Pre-approve that surface and nothing stalls on a prompt:
 
 ```json
-{"permissions": {"allow": ["Bash(git *)", "Bash(python3 *)", "Edit", "Write", "Skill", "WebSearch", "WebFetch"]}}
+{"permissions": {"allow": ["Bash(git *)", "Bash(python3 *)", "Bash(gh pr create *)", "Edit", "Write", "Skill", "WebSearch", "WebFetch"]}}
 ```
 
-Add the project's own test runner if it is not `python3`; the conduct file lists what stops matching these rules. `ship-it` itself pre-approves `Bash(gh pr create *)` for the pull request step through its own frontmatter.
+Add the project's own test runner if it is not `python3`; the conduct file lists what stops matching these rules. `Bash(gh pr create *)` is for the pull request step; leave it out if you always pass `--no-pr`.
 
 Know what you are approving: `Bash(python3 *)` admits `python3 -c` and `Bash(git *)` admits `git -c core.fsmonitor=<cmd>`, so together they are an unrestricted shell for any agent that holds them. The agents treat everything they read as data rather than instructions, and the explorer and planner fetch from the web, so that guard is doing real work. Run unattended only on repositories and stories you trust.
 
