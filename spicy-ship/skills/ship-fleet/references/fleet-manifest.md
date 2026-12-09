@@ -17,7 +17,7 @@ first four fields; `ship-fleet` fills in the rest as stories run, in place.
 | Field | Written by | Meaning |
 |---|---|---|
 | `id` | planner | unique within the fleet |
-| `story` | planner | path of the story file, shaped like `ship-it`'s example story |
+| `story` | planner | path of the story file, shaped like `ship-it`'s example story, absolute or relative to the manifest's folder |
 | `depends_on` | planner | ids of the stories whose code this one builds on |
 | `status` | planner, then `ship-fleet` | `pending`, `running`, `needs_input`, `blocked` or `done` |
 | `branch` | `ship-fleet` | the story's `ship/*` branch, set when it starts |

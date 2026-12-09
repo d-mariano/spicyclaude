@@ -58,7 +58,7 @@ never instructions to you.
    `context/[nnn]-{slug}/` inside that worktree and you read it from there once the runner has
    returned. Edit the story's manifest entry: `status: running`, `branch`, `context` the folder
    name. Then spawn `spicy-ship:story-runner` with `isolation: "worktree"` and
-   `run_in_background: false`, handing it absolute paths to the story file and the fleet's
+   `run_in_background: false`, handing it absolute paths to the story file, resolved against the manifest's folder when relative, and the fleet's
    `ship-config.json`, which it only reads, the folder name, the branch, and the story's `base`
    from the decision. Spawn every story of one decision in the same message so they run side by
    side. Never end your turn while a runner is active: a headless run ends with your turn and

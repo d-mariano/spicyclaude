@@ -1,0 +1,5 @@
+{"trunk": "claude/ship-design-review-3ksj6d", "stories": [
+ {"id": "S1", "story": "stories/s1-counts.md", "depends_on": [], "status": "pending"},
+ {"id": "S2", "story": "stories/s2-advisory.md", "depends_on": [], "status": "pending"},
+ {"id": "S3", "story": "stories/s3-reply.md", "depends_on": ["S1"], "status": "pending"}
+]}
