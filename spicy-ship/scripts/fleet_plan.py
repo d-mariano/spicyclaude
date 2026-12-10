@@ -37,7 +37,8 @@ def decide(manifest, *, max_parallel=2):
     """Validate the manifest and return the scheduling decision as a dict.
 
     start lists the stories to spawn now and active the ones already started, each with the
-    branch it stacks on; blocked and stranded list the ids that cannot proceed.
+    branch it stacks on; blocked and stranded list the ids that cannot proceed; counts holds the
+    number of stories in each status, every status included.
     """
     if max_parallel < 1:
         raise FleetError("max-parallel must be at least 1")
@@ -68,7 +69,15 @@ def decide(manifest, *, max_parallel=2):
         outcome = "WAIT"
     else:
         outcome = "BLOCKED"
-    return {"outcome": outcome, "start": start, "active": active, "blocked": blocked, "stranded": stranded}
+    counts = {status: sum(story["status"] == status for story in stories) for status in STATUSES}
+    return {
+        "outcome": outcome,
+        "start": start,
+        "active": active,
+        "blocked": blocked,
+        "stranded": stranded,
+        "counts": counts,
+    }
 
 
 def _validate(manifest):

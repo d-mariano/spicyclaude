@@ -38,6 +38,13 @@ def decision(outcome, start=(), active=(), blocked=(), stranded=()):
     }
 
 
+def without_counts(result):
+    """Return a copy of a decision without its counts key; KeyError when counts is missing."""
+    copy = dict(result)
+    del copy["counts"]
+    return copy
+
+
 def failing(payload, **options):
     """Call decide expecting FleetError and return its message."""
     try:
@@ -59,28 +66,28 @@ class StartTest(unittest.TestCase):
     def test_independent_stories_start_together_on_the_trunk(self):
         stories = [story("S1"), story("S2"), story("S3", deps=["S1"])]
         result = decide(manifest(*stories, trunk="develop"), max_parallel=2)
-        self.assertEqual(result, decision("RUN", start=[run("S1", "develop"), run("S2", "develop")]))
+        self.assertEqual(without_counts(result), decision("RUN", start=[run("S1", "develop"), run("S2", "develop")]))
 
     def test_parallel_cap_limits_how_many_start(self):
         result = decide(manifest(story("S1"), story("S2")), max_parallel=1)
-        self.assertEqual(result, decision("RUN", start=[run("S1", "main")]))
+        self.assertEqual(without_counts(result), decision("RUN", start=[run("S1", "main")]))
 
     def test_active_stories_count_toward_the_cap(self):
         stories = [story("S1", "running"), story("S2"), story("S3")]
         result = decide(manifest(*stories), max_parallel=2)
-        self.assertEqual(result, decision("RUN", start=[run("S2", "main")], active=[run("S1", "main")]))
+        self.assertEqual(without_counts(result), decision("RUN", start=[run("S2", "main")], active=[run("S1", "main")]))
         result = decide(manifest(*stories), max_parallel=1)
-        self.assertEqual(result, decision("WAIT", active=[run("S1", "main")]))
+        self.assertEqual(without_counts(result), decision("WAIT", active=[run("S1", "main")]))
 
     def test_dependent_story_starts_on_its_dependency_branch(self):
         stories = [story("S1", "done", branch="ship/001-a"), story("S2", deps=["S1"]), story("S3")]
         result = decide(manifest(*stories), max_parallel=3)
-        self.assertEqual(result, decision("RUN", start=[run("S2", "ship/001-a"), run("S3", "main")]))
+        self.assertEqual(without_counts(result), decision("RUN", start=[run("S2", "ship/001-a"), run("S3", "main")]))
 
     def test_dependent_story_waits_for_an_active_dependency(self):
         for status in ("running", "needs_input"):
             result = decide(manifest(story("S1", status), story("S2", deps=["S1"])), max_parallel=2)
-            self.assertEqual(result, decision("WAIT", active=[run("S1", "main")]))
+            self.assertEqual(without_counts(result), decision("WAIT", active=[run("S1", "main")]))
 
     def test_story_with_chained_dependencies_starts_on_the_tip(self):
         for deps in (["S1", "S2"], ["S2", "S1"]):
@@ -99,7 +106,7 @@ class StartTest(unittest.TestCase):
 
     def test_active_story_reports_its_base(self):
         stories = [story("S1", "done", branch="ship/001-a"), story("S2", "needs_input", deps=["S1"])]
-        self.assertEqual(decide(manifest(*stories)), decision("WAIT", active=[run("S2", "ship/001-a")]))
+        self.assertEqual(without_counts(decide(manifest(*stories))), decision("WAIT", active=[run("S2", "ship/001-a")]))
 
     def test_optional_bookkeeping_keys_are_accepted(self):
         kept = {"context": "001-a", "worktree": "/w/1", "pr": "https://example.test/pr/1", "blocked_reason": None}
@@ -109,20 +116,56 @@ class StartTest(unittest.TestCase):
 
 class StopTest(unittest.TestCase):
     def test_all_done_is_done(self):
-        self.assertEqual(decide(manifest(story("S1", "done"), story("S2", "done"))), decision("DONE"))
+        self.assertEqual(without_counts(decide(manifest(story("S1", "done"), story("S2", "done")))), decision("DONE"))
 
     def test_blocked_story_strands_its_dependents_and_spares_the_rest(self):
         stories = [story("S1", "blocked"), story("S2", deps=["S1"]), story("S3", deps=["S2"]), story("S4")]
         result = decide(manifest(*stories), max_parallel=4)
-        self.assertEqual(result, decision("RUN", start=[run("S4", "main")], blocked=["S1"], stranded=["S2", "S3"]))
+        self.assertEqual(without_counts(result), decision("RUN", start=[run("S4", "main")], blocked=["S1"], stranded=["S2", "S3"]))
 
     def test_nothing_left_to_run_behind_a_blocked_story_is_blocked(self):
         stories = [story("S1", "done"), story("S2", "blocked", deps=["S1"]), story("S3", deps=["S2"])]
-        self.assertEqual(decide(manifest(*stories)), decision("BLOCKED", blocked=["S2"], stranded=["S3"]))
+        self.assertEqual(without_counts(decide(manifest(*stories))), decision("BLOCKED", blocked=["S2"], stranded=["S3"]))
 
     def test_active_story_beside_a_blocked_one_is_waited_for(self):
         stories = [story("S1", "blocked"), story("S2", "running")]
-        self.assertEqual(decide(manifest(*stories)), decision("WAIT", active=[run("S2", "main")], blocked=["S1"]))
+        self.assertEqual(without_counts(decide(manifest(*stories))), decision("WAIT", active=[run("S2", "main")], blocked=["S1"]))
+
+
+class CountsTest(unittest.TestCase):
+    """The decision counts the manifest's stories per status."""
+
+    def test_counts_every_status_including_zeros_in_statuses_order(self):
+        counts = decide(manifest(story("S1", "done"), story("S2", "done"), story("S3")))["counts"]
+        self.assertEqual(counts, {"pending": 1, "running": 0, "needs_input": 0, "blocked": 0, "done": 2})
+        self.assertEqual(list(counts), list(fleet_plan.STATUSES))
+        self.assertTrue(all(type(value) is int for value in counts.values()))
+
+    def test_one_story_in_each_status_counts_one_each(self):
+        stories = [story(f"S{i}", status) for i, status in enumerate(fleet_plan.STATUSES)]
+        counts = decide(manifest(*stories))["counts"]
+        self.assertEqual(counts, dict.fromkeys(fleet_plan.STATUSES, 1))
+
+    def test_stranded_stories_count_as_pending(self):
+        stories = [story("S1", "blocked"), story("S2", deps=["S1"]), story("S3", deps=["S2"]), story("S4")]
+        result = decide(manifest(*stories), max_parallel=4)
+        self.assertEqual(result["stranded"], ["S2", "S3"])
+        self.assertEqual(result["counts"], {"pending": 3, "running": 0, "needs_input": 0, "blocked": 1, "done": 0})
+
+    def test_parallel_cap_does_not_limit_counts(self):
+        result = decide(manifest(story("S1"), story("S2"), story("S3")), max_parallel=1)
+        self.assertEqual(len(result["start"]), 1)
+        self.assertEqual(result["counts"]["pending"], 3)
+
+    def test_counts_add_up_to_the_number_of_stories(self):
+        fleets = {
+            "mixed": [story("S1", "done"), story("S2", "done"), story("S3")],
+            "active": [story("S1", "running"), story("S2", "needs_input"), story("S3")],
+            "stranded": [story("S1", "blocked"), story("S2", deps=["S1"]), story("S3", deps=["S2"]), story("S4")],
+        }
+        for name, stories in fleets.items():
+            with self.subTest(name):
+                self.assertEqual(sum(decide(manifest(*stories))["counts"].values()), len(stories))
 
 
 class ManifestShapeTest(unittest.TestCase):
@@ -213,7 +256,9 @@ class MainTest(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             code, out, err = run_main([self.write(tmp, manifest(*stories))])
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(json.loads(out), decision("RUN", start=[run("S1", "main"), run("S2", "main")]))
+        printed = json.loads(out)
+        self.assertEqual(without_counts(printed), decision("RUN", start=[run("S1", "main"), run("S2", "main")]))
+        self.assertEqual(printed["counts"], {"pending": 3, "running": 0, "needs_input": 0, "blocked": 0, "done": 0})
 
     def test_max_parallel_reaches_the_decision(self):
         stories = [story("S1"), story("S2"), story("S3")]
