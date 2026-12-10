@@ -126,8 +126,8 @@ commands named. Any other gate outcome, or a `FAILED` phase, leaves the story bl
 
 For a finished story, write `pr-body.md` in the context folder and set `status: done`. Its
 sections, in order: Summary, the plan's AC trace table, "Decisions made autonomously" copied
-verbatim from `decisions.md`, "Advisory findings" listing every `fixable` finding not in `blocking`
-from the final round of each gate, "Unresolved findings" listing the blocking findings of any gate
+verbatim from `decisions.md`, "Advisory findings" listing the findings in the `advisory` list of each
+gate's final decision, never worked out by hand, "Unresolved findings" listing the blocking findings of any gate
 that ended `EXHAUSTED`, with their ids, and the test command with its result line. Omit an empty
 section. A blocked story gets no `pr-body.md`.
 

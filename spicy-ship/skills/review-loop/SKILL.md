@@ -101,7 +101,7 @@ change them.
 
 | Outcome | What the orchestrator does |
 |---|---|
-| `PASS` | proceed; `fixable` findings stay unfixed |
+| `PASS` | proceed; the decision's `advisory` findings, the fixable ones that do not block, stay unfixed |
 | `EXHAUSTED`, no `Critical` | proceed; the blocking findings stay unresolved |
 | `EXHAUSTED`, `critical: true` | mark the story blocked; never open the PR |
 | `STALLED` | mark the story blocked |
