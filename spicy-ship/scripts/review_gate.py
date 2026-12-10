@@ -39,6 +39,8 @@ def decide(current, prior=None, fixes=None, *, max_rounds=3, min_severity="High"
     After round 1, prior is the previous round's findings and fixes is the fixer's
     resolutions for that round; both are required so stall detection can tell a
     rejected finding from a fix the reviewer judged insufficient.
+
+    The decision's advisory list is the fixable ids that are not blocking, in fixable order.
     """
     _validate_report(current, "current")
     if current["round"] > 1 and (prior is None or fixes is None):
@@ -58,14 +60,16 @@ def decide(current, prior=None, fixes=None, *, max_rounds=3, min_severity="High"
     dropped = [f["id"] for f in current["findings"] if f["confidence"] < CONFIDENCE_GATE]
     blocking = [f for f in confident if at_least(f["severity"], min_severity)]
     fixable = [f["id"] for f in confident if at_least(f["severity"], fix_floor)]
+    blocking_ids = [f["id"] for f in blocking]
 
     result = {
         "outcome": None,
         "round": current["round"],
         "max_rounds": max_rounds,
         "min_severity": min_severity,
-        "blocking": [f["id"] for f in blocking],
+        "blocking": blocking_ids,
         "fixable": fixable,
+        "advisory": [i for i in fixable if i not in blocking_ids],
         "dropped_low_confidence": dropped,
         "critical": any(f["severity"] == "Critical" for f in blocking),
     }

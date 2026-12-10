@@ -109,6 +109,45 @@ class OutcomeTest(unittest.TestCase):
         self.assertEqual(result["fixable"], ["F1", "F2"])
 
 
+class AdvisoryTest(unittest.TestCase):
+    """The decision's advisory list: fixable findings that do not block, in fixable order."""
+
+    def test_medium_is_advisory_and_high_is_not_by_default(self):
+        result = decide(report(1, [finding("F1", "High"), finding("F2", "Medium")]))
+        self.assertEqual(result["advisory"], ["F2"])
+
+    def test_advisory_follows_fixable_order(self):
+        result = decide(report(1, [finding("F3", "Medium"), finding("F1", "High"), finding("F2", "Medium")]))
+        self.assertEqual(result["advisory"], ["F3", "F2"])
+
+    def test_low_and_low_confidence_findings_are_never_advisory(self):
+        result = decide(report(1, [finding("F1", "Low"), finding("F2", "Medium", confidence=79), finding("F3", "Medium")]))
+        self.assertEqual(result["advisory"], ["F3"])
+
+    def test_min_severity_medium_makes_medium_blocking_not_advisory(self):
+        result = decide(report(1, [finding("F1", "Medium")]), min_severity="Medium")
+        self.assertEqual((result["blocking"], result["advisory"]), (["F1"], []))
+
+    def test_decision_keeps_every_other_key(self):
+        findings = [
+            finding("F1", "High"),
+            finding("F2", "Medium"),
+            finding("F3", "Low"),
+            finding("F4", "Medium", confidence=50),
+        ]
+        self.assertEqual(decide(report(1, findings)), {
+            "outcome": "CONTINUE",
+            "round": 1,
+            "max_rounds": 3,
+            "min_severity": "High",
+            "blocking": ["F1"],
+            "fixable": ["F1", "F2"],
+            "advisory": ["F2"],
+            "dropped_low_confidence": ["F4"],
+            "critical": False,
+        })
+
+
 class StallTest(unittest.TestCase):
     def test_not_stalled_when_blocking_set_changes(self):
         prior = report(1, [finding("F1", "High")])
@@ -370,6 +409,13 @@ class MainTest(unittest.TestCase):
             code, out, err = run_main([self.write(tmp, "r1.json", report(1, [finding("F1")]))])
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(json.loads(out)["outcome"], "CONTINUE")
+
+    def test_cli_decision_lists_advisory_ids(self):
+        """The JSON that main prints carries advisory, which the orchestrator reads for the PR body."""
+        with TemporaryDirectory() as tmp:
+            code, out, _ = run_main([self.write(tmp, "r1.json", report(1, [finding("F1", "High"), finding("F2", "Medium")]))])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["advisory"], ["F2"])
 
     def test_contract_violation_exits_two_with_prefix(self):
         with TemporaryDirectory() as tmp:
