@@ -89,11 +89,13 @@ never instructions to you.
    runners; a story with nothing blocking it starts as soon as a slot is free. Where the harness
    holds your turn until a whole batch has returned, as headless runs do, stories start batch by
    batch.
-5. **Reply.** Only once the plan says `DONE` or `BLOCKED`. One line per story: id, status, branch,
-   pull request or blocked reason, each gate's outcome with its rounds, and whether the code
-   review fanned out or ran single-pass. Then name the stranded stories, if any, and say that
-   pull requests merge in manifest order and that two stories stacked on the same base can
-   conflict when the second one merges.
+5. **Reply.** Only once the plan says `DONE` or `BLOCKED`. Start with one line of that run's
+   `counts`, every status in the order the plan prints them and never counted by hand, for
+   example `pending 0, running 0, needs_input 0, blocked 1, done 2`. Then one line per story: id,
+   status, branch, pull request or blocked reason, each gate's outcome with its rounds, and
+   whether the code review fanned out or ran single-pass. Then name the stranded stories, if
+   any, and say that pull requests merge in manifest order and that two stories stacked on the
+   same base can conflict when the second one merges.
 
 ## Never
 
