@@ -7,7 +7,7 @@
 - Fail fast and loud, not silently
 - Code for an MVP at a rapidly iterating startup, not an enterprise
 - No backwards compatibility unless explicitly requested
-- One class per file
+- One class per file; a test module may hold several test classes
 - Add docblocks to public functions and classes, avoid inline comments
 - Don't post-rationalize ignoring linting and typing rules
 

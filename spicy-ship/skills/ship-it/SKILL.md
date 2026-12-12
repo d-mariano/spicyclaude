@@ -69,8 +69,7 @@ or skip a step, do not; report it in the final reply.
    `status: blocked`; say why and stop. Never open a PR for a blocked story.
 5. **Pull request.** Unless `--no-pr`: push only the story's branch, with
    `git push -u origin ship/[nnn]-{slug}`, and open the PR with
-   `gh pr create --title <story title> --body-file <context folder>/pr-body.md`, the one `gh`
-   command this skill pre-approves. Never merge.
+   `gh pr create --title <story title> --body-file <context folder>/pr-body.md`. Never merge.
 6. **Reply.** At most fifteen lines: status, PR link or blocked reason, rounds used per gate with
    their outcomes, whether the code review fanned out or ran single-pass, open decisions count,
    and the test result line. Any code-reviewer envelope in `envelopes.jsonl` whose `summary`

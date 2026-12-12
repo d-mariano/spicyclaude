@@ -10,10 +10,13 @@ import conduct_guard
 from conduct_guard import verdict, violation
 
 
+ABSENT = object()
+
+
 def event(command, agent_type="spicy-ship:phase:executor", tool_name="Bash"):
     """Build a PreToolUse hook event."""
     built = {"tool_name": tool_name, "tool_input": {"command": command}}
-    if agent_type is not None:
+    if agent_type is not ABSENT:
         built["agent_type"] = agent_type
     return built
 
@@ -66,7 +69,20 @@ class ViolationTest(unittest.TestCase):
                 self.assertEqual(violation(f"  {program} context"), f"`{program}` is not allowed in the shell")
 
     def test_a_program_that_only_starts_with_a_forbidden_name_passes(self):
-        self.assertIsNone(violation("catalog build"))
+        for command in ("catalog build", "git grep-like", "git log --grep fix", "NAME=value git status"):
+            with self.subTest(command):
+                self.assertIsNone(violation(command))
+
+    def test_forbidden_programs_are_refused_behind_a_path_or_an_assignment(self):
+        commands = {
+            "/bin/cat notes": "cat",
+            "X=1 ls .": "ls",
+            "A=1 B=2 /usr/bin/grep x": "grep",
+            "git grep counts": "git grep",
+        }
+        for command, program in commands.items():
+            with self.subTest(command):
+                self.assertEqual(violation(command), f"`{program}` is not allowed in the shell")
 
 
 class VerdictTest(unittest.TestCase):
@@ -83,7 +99,7 @@ class VerdictTest(unittest.TestCase):
         self.assertIsNone(verdict(event("git status")))
 
     def test_ignores_other_agents_and_the_main_session(self):
-        for agent_type in ("spicy-review:lens", "general-purpose", "", None):
+        for agent_type in ("spicy-review:lens", "general-purpose", "", None, ABSENT):
             with self.subTest(agent_type):
                 self.assertIsNone(verdict(event("a && b", agent_type)))
 
