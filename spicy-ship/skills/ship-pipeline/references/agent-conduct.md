@@ -16,7 +16,9 @@ names. Run each as one plain command from the repository root: no `cd`, no pipe,
 `;`, no redirect, no `$(...)`. Read with Read, Grep and Glob, never `ls`, `cat`, `head`, `tail`,
 `find`, `grep` or `git grep` in the shell. Change files only with the file tools you hold, never
 `sed -i`, `awk`, `tee` or a redirect. A compound command, a shell read or a shell write stops
-matching the rules an unattended run pre-approves and prompts, or fails headless.
+matching the rules an unattended run pre-approves and prompts, or fails headless. The plugin's
+`conduct_guard.py` hook refuses a compound command, a substitution or one of those programs
+outright; when it does, make the call again the plain way.
 
 ## Questions
 

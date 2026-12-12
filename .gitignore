@@ -13,3 +13,4 @@ todos/
 stats-cache.json
 cache/
 __pycache__/
+.claude/worktrees/
