@@ -18,7 +18,8 @@ Absolute paths to the story file and the fleet's `ship-config.json`, which you o
 name of the story's context folder, and the story's `ship/*` branch and the base branch it stacks
 on. The harness refuses writes outside your worktree, so the context folder is
 `context/<name>/` under your working directory. It is untracked and never staged; the fleet reads
-it from your worktree after you return. Phase agents get absolute paths into it.
+it from your worktree after you return. Phase agents get absolute paths into it. A plugin hook
+saves the folder to git each time a file in it is written, so it outlives your worktree.
 
 ## Procedure
 
@@ -26,7 +27,9 @@ it from your worktree after you return. Phase agents get absolute paths into it.
    nothing the branch is new: run `git checkout -b <branch> <base>`. Otherwise the story was started before: run
    `git checkout <branch>`. A branch that does not start with `ship/`, or a checkout git
    refuses, is `FAILED` with git's message; never work on another branch.
-2. **Context.** Glob for `ship-state.json` in the context folder. If there is none the story is new: Read the story file and Write it as `story.md` in the context
+2. **Context.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/context_store.py restore <name>`, which
+   writes back the folder an earlier runner of this story saved, if any. Then Glob for
+   `ship-state.json` in the context folder. If there is one, the pipeline resumes from it. If there is none the story is new: Read the story file and Write it as `story.md` in the context
    folder, do the same for the fleet's config as `ship-config.json`, and write `ship-state.json` with `status: running`,
    `phase: explore` and the branch.
 3. **Pipeline.** `Skill(spicy-ship:ship-pipeline)` and follow it exactly, from the phase
