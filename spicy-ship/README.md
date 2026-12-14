@@ -20,7 +20,7 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 
 `ship-it` runs in the main session, delegates every phase to an agent, asks you only what the question policy lets through, and ends with a pull request or a named reason it stopped. Artifacts live in `/context/[nnn]-{slug}/`; `ship-state.json` there is the resume point.
 
-`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md) and keeps its progress in it, so running the same command again resumes the fleet. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
+`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md) and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
 
 ## Skills
 
@@ -53,6 +53,7 @@ Standard library only, so they run wherever Claude Code runs.
 - `scripts/review_gate.py` validates a round's findings and prints the loop decision. After round 1 it needs `--prior` (the previous round's findings) and `--fixes` (the fixer's resolutions for that round).
 - `scripts/conduct_guard.py` is a `PreToolUse` hook, wired in `hooks/hooks.json`. It refuses a Bash call from any `spicy-ship` agent that is not one plain command, so a broken conduct rule fails at once instead of prompting.
 - `scripts/context_store.py` is a `PostToolUse` hook. It saves a fleet story's context folder to `refs/ship-context/<name>` whenever a file in it is written, and `restore <name>` writes it back, so a story resumes from its last phase after its worktree is lost.
+- `scripts/fleet_reset.py` puts a fleet back at its start, which `ship-fleet --reset` runs: it removes the worktrees and saved contexts of the manifest's stories, sets every story to pending and deletes the fleet's `ship-config.json`. It never deletes a branch.
 - `scripts/fleet_plan.py` validates a fleet manifest, a list of stories with their dependencies, and prints which stories start now, the branch each stacks on, and how many stories are in each status. Stories that do not depend on each other start together, up to `--max-parallel`.
 
 Run the tests with:

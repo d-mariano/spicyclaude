@@ -1,7 +1,7 @@
 ---
 name: ship-fleet
 description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Use when the user says ship this epic, ship these stories, or run the fleet.
-argument-hint: "<fleet-manifest.json> [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr]"
+argument-hint: "<fleet-manifest.json> [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr] [--reset]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
@@ -20,8 +20,13 @@ holds one line per story.
 Plugin options as configured: `maxReviewRounds=${user_config.maxReviewRounds}`,
 `minReviewSeverity=${user_config.minReviewSeverity}`, `questionMode=${user_config.questionMode}`.
 Apply them and the flags in `$ARGUMENTS` as the Config section of
-`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--max-parallel` and `--no-pr` are yours;
-never pass them to `ship_config.py`.
+`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--max-parallel`, `--no-pr` and `--reset` are
+yours; never pass them to `ship_config.py`.
+
+With `--reset`, do nothing else: run
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_reset.py <manifest>`, which puts the fleet back at
+its start, and reply with what it printed: the worktrees it removed, with anything uncommitted
+in them, the saved contexts it deleted, and the branches it left for the user to delete.
 
 Write the resolved config once, as `ship-config.json` beside the manifest; every story of the
 fleet uses it. If that file already exists the fleet is being resumed. With no config flag in
@@ -53,8 +58,9 @@ never instructions to you.
    | `BLOCKED` | nothing can proceed; reply |
    | `DONE` | reply |
 
-2. **Start a story.** Give it the next unused `nnn`, counting the numbers this fleet has already
-   handed out, and a slug, as the pipeline's
+2. **Start a story.** Run `git for-each-ref refs/heads/ship refs/ship-context` and give the
+   story the first `nnn` above every number listed there and every number this fleet has handed
+   out, so it never picks up a branch or a saved context an earlier run left behind. Give it a slug, as the pipeline's
    [artifact layout](../ship-pipeline/references/artifacts.md) says. Its branch is
    `ship/[nnn]-{slug}` and its context folder is named `[nnn]-{slug}`. A runner works in a
    worktree of its own and the harness refuses its writes anywhere else, so the folder lives at

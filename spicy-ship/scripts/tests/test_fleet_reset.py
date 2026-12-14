@@ -1,0 +1,132 @@
+"""Tests for fleet_reset: a fleet's manifest, worktrees and saved contexts go back to the start."""
+
+import io
+import json
+import subprocess
+import unittest
+from contextlib import chdir, redirect_stderr, redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import fleet_reset
+from context_store import save
+from fleet_plan import FleetError
+from fleet_reset import reset
+
+
+def git(cwd, *args):
+    """Run git in cwd and return its output."""
+    done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def story(sid, status="pending", deps=(), **extra):
+    """Build a manifest story."""
+    return {"id": sid, "story": f"stories/{sid}.md", "depends_on": list(deps), "status": status, **extra}
+
+
+class ResetTest(unittest.TestCase):
+    """A repository whose fleet started S1 in a worktree, finished S2 and never started S3."""
+
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name).resolve() / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "root")
+        self.worktree = self.repo / ".claude" / "worktrees" / "agent-1"
+        git(self.repo, "worktree", "add", "-q", "-b", "ship/001-one", str(self.worktree))
+        git(self.repo, "worktree", "lock", str(self.worktree))
+        note = self.worktree / "context" / "001-one" / "story.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("one")
+        save(self.worktree, "001-one")
+        git(self.repo, "branch", "ship/002-two")
+        self.fleet = self.repo / "fleet"
+        self.fleet.mkdir()
+        (self.fleet / "ship-config.json").write_text("{}")
+        self.manifest = self.fleet / "fleet.json"
+        self.write(
+            story("S1", "running", branch="ship/001-one", context="001-one"),
+            story("S2", "done", branch="ship/002-two", context="002-two", pr="https://example.test/2"),
+            story("S3", deps=["S2"]),
+        )
+
+    def write(self, *stories):
+        self.manifest.write_text(json.dumps({"trunk": "main", "stories": list(stories)}))
+
+    def test_reset_removes_the_worktree_and_context_and_reports_branches(self):
+        result = reset(self.manifest, self.repo)
+        self.assertEqual(
+            result,
+            {
+                "worktrees_removed": [str(self.worktree)],
+                "context_refs_deleted": ["refs/ship-context/001-one"],
+                "branches_left": ["ship/001-one", "ship/002-two"],
+            },
+        )
+        self.assertFalse(self.worktree.exists())
+        self.assertEqual(git(self.repo, "for-each-ref", "refs/ship-context"), "")
+        self.assertEqual(len(git(self.repo, "worktree", "list").splitlines()), 1)
+
+    def test_reset_sets_every_story_back_to_pending_and_drops_the_config(self):
+        reset(self.manifest, self.repo)
+        self.assertEqual(
+            json.loads(self.manifest.read_text()),
+            {"trunk": "main", "stories": [story("S1"), story("S2"), story("S3", deps=["S2"])]},
+        )
+        self.assertFalse((self.fleet / "ship-config.json").exists())
+
+    def test_reset_leaves_other_worktrees_refs_and_the_main_checkout_alone(self):
+        other = self.repo / ".claude" / "worktrees" / "agent-2"
+        git(self.repo, "worktree", "add", "-q", "-b", "ship/009-other", str(other))
+        (other / "context" / "009-other").mkdir(parents=True)
+        (other / "context" / "009-other" / "story.md").write_text("other")
+        save(other, "009-other")
+        git(self.repo, "checkout", "-q", "ship/002-two")
+        result = reset(self.manifest, self.repo)
+        self.assertEqual(result["worktrees_removed"], [str(self.worktree)])
+        self.assertTrue(other.exists())
+        self.assertTrue(self.repo.exists())
+        self.assertIn("refs/ship-context/009-other", git(self.repo, "for-each-ref", "refs/ship-context"))
+
+    def test_a_fleet_that_never_started_only_loses_its_config(self):
+        self.write(story("S1"), story("S2"))
+        result = reset(self.manifest, self.repo)
+        self.assertEqual(result, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": []})
+        self.assertTrue(self.worktree.exists())
+
+    def test_reset_twice_is_harmless(self):
+        reset(self.manifest, self.repo)
+        again = reset(self.manifest, self.repo)
+        self.assertEqual(again, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": []})
+
+    def test_a_broken_manifest_changes_nothing(self):
+        self.manifest.write_text(json.dumps({"trunk": "main", "stories": [story("S1", "running")]}))
+        before = self.manifest.read_text()
+        with self.assertRaises(FleetError):
+            reset(self.manifest, self.repo)
+        self.assertEqual(self.manifest.read_text(), before)
+        self.assertTrue(self.worktree.exists())
+        self.assertTrue((self.fleet / "ship-config.json").exists())
+
+
+class MainTest(ResetTest):
+    """The CLI prints the result as JSON and exits 2 on a violation."""
+
+    def run_main(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err), chdir(self.repo):
+            code = fleet_reset.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_prints_the_result(self):
+        code, out, err = self.run_main([str(self.manifest)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads(out)["context_refs_deleted"], ["refs/ship-context/001-one"])
+
+    def test_missing_manifest_exits_2(self):
+        code, out, err = self.run_main([str(self.fleet / "absent.json")])
+        self.assertEqual((code, out), (2, ""))
+        self.assertTrue(err.startswith("fleet_reset: "))
