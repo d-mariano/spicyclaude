@@ -7,7 +7,8 @@ deletes its saved context ref. Then sets every story
 back to pending without its bookkeeping keys and deletes the ship-config.json beside the
 manifest. Branches are never deleted: the commits on them are the stories' work, and the next
 run numbers its stories past them. Prints what it removed and the branches it left as JSON.
-Run from the repository root. Contract violations and git failures exit 2.
+A manifest whose statuses contradict each other is reset all the same. Run from the repository
+root. A manifest that is not a list of stories, and git failures, exit 2.
 """
 
 import argparse
@@ -17,7 +18,7 @@ import sys
 from pathlib import Path
 
 from context_store import REF_PREFIX
-from fleet_plan import BOOKKEEPING_KEYS, FleetError, decide
+from fleet_plan import BOOKKEEPING_KEYS, FleetError
 
 BRANCH_REF = "refs/heads/"
 HARNESS_BRANCH_PREFIX = "worktree-"
@@ -27,8 +28,7 @@ def reset(manifest_path, repo="."):
     """Reset the fleet at manifest_path in the repository at repo and return what was done."""
     path = Path(manifest_path)
     manifest = _load(path)
-    decide(manifest)
-    started = [story for story in manifest["stories"] if "branch" in story]
+    started = [story for story in _stories(manifest) if "branch" in story]
     names = [story["branch"] for story in started]
     holders = _worktrees(repo)
     worktrees, refs = [], []
@@ -53,6 +53,14 @@ def reset(manifest_path, repo="."):
     config.unlink(missing_ok=True)
     branches = [name for name in names if _git(repo, "for-each-ref", BRANCH_REF + name)]
     return {"worktrees_removed": worktrees, "context_refs_deleted": refs, "branches_left": branches}
+
+
+def _stories(manifest):
+    """Return the manifest's stories; only the shape is checked, so a fleet in any state can be reset."""
+    stories = manifest.get("stories") if isinstance(manifest, dict) else None
+    if not isinstance(stories, list) or not all(isinstance(story, dict) for story in stories):
+        raise FleetError("manifest must be a JSON object with a list of story objects")
+    return stories
 
 
 def _load(path):

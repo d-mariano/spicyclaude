@@ -27,7 +27,10 @@ the task number: the planner owns that field, and a silent skip would hide a pla
 
 ## Task protocol
 
-1. Mark each finished subtask `[x]` in the plan file at once, with the Edit tool, one subtask at a
+1. Before anything else, look at every parent task that is not `[x]`: a subtask ticked under it was
+   never committed, and its files may have gone with an earlier worktree. Untick each one whose
+   files are not in the working tree.
+   Mark each finished subtask `[x]` in the plan file at once, with the Edit tool, one subtask at a
    time as it finishes; do not batch the ticks at the end.
 2. When every subtask under a parent is `[x]`, and before starting the next parent: run the full
    test suite; only if it is green,

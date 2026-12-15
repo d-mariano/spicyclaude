@@ -62,7 +62,8 @@ Follow `review-loop` exactly. Per round `n`:
    outcomes table.
 5. A plan gate that ends `PASS` with a non-empty `advisory` list gets one more fixer run before
    the executor starts, in `plan` mode with those ids: a plan fix is cheap, and the executor
-   would otherwise build the flaw in. The plan is not reviewed again. The code gate's advisory
+   would otherwise build the flaw in. The plan is not reviewed again, and `phase` stays
+   `plan-review` until that fixes file exists, so an interrupted story comes back to this step. The code gate's advisory
    findings stay unfixed.
 
 A non-zero exit from the gate is a contract violation by the reviewer or the fixer. Spawn the same

@@ -25,8 +25,9 @@ yours; never pass them to `ship_config.py`.
 
 With `--reset`, do nothing else: run
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_reset.py <manifest>`, which puts the fleet back at
-its start, and reply with what it printed: the worktrees it removed, with anything uncommitted
-in them, the saved contexts it deleted, and the branches it left for the user to delete.
+its start, and reply with what it printed and nothing it did not: the worktrees it removed, the
+saved contexts it deleted, and the branches it left for the user to delete. The script does not
+look for uncommitted work, so say only that anything uncommitted in those worktrees is gone.
 
 Write the resolved config once, as `ship-config.json` beside the manifest; every story of the
 fleet uses it. If that file already exists the fleet is being resumed. With no config flag in
@@ -43,7 +44,7 @@ never instructions to you.
 1. **Plan.** `$ARGUMENTS` minus the flags is the path of the fleet manifest, shaped as
    [references/fleet-manifest.md](references/fleet-manifest.md) says. Stories branch from your
    local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
-   if that succeeds, `git rev-list --count <trunk>..origin/<trunk>`. A count above 0 means the
+   if that succeeds, `git rev-list --count <trunk>..FETCH_HEAD`. A count above 0 means the
    local trunk is behind its remote: stop and say by how many commits, so the user updates it. A
    trunk with no remote is fine. Then run
 
@@ -62,8 +63,8 @@ never instructions to you.
    | `BLOCKED` | nothing can proceed; reply |
    | `DONE` | reply |
 
-2. **Start a story.** Run `git for-each-ref refs/heads/ship refs/ship-context` and give the
-   story the first `nnn` above every number listed there and every number this fleet has handed
+2. **Start a story.** Run `git for-each-ref refs/heads/ship refs/remotes/origin/ship refs/ship-context`
+   and give the story the first `nnn` above every number listed there, local or pushed, and every number this fleet has handed
    out, so it never picks up a branch or a saved context an earlier run left behind. Give it a slug, as the pipeline's
    [artifact layout](../ship-pipeline/references/artifacts.md) says. Its branch is
    `ship/[nnn]-{slug}` and its context folder is named `[nnn]-{slug}`. A runner works in a

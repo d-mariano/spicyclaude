@@ -34,7 +34,7 @@ class RepoTest(unittest.TestCase):
         self.first = self.worktree("agent-1")
         self.second = self.worktree("agent-2")
         self.write(self.first, "ship-state.json", '{"phase": "plan"}')
-        self.write(self.first, "plan-001.md", "# Plan\n")
+        self.write(self.first, "story.md", "# Story\n")
 
     def worktree(self, agent):
         path = self.repo / ".claude" / "worktrees" / agent
@@ -58,18 +58,18 @@ class SaveRestoreTest(RepoTest):
     def test_restore_brings_the_folder_back_in_another_worktree(self):
         self.assertEqual(save(self.first, NAME), "refs/ship-context/001-counts")
         self.assertTrue(restore(self.second, NAME))
-        self.assertEqual(self.files(self.second), {"ship-state.json": '{"phase": "plan"}', "plan-001.md": "# Plan\n"})
+        self.assertEqual(self.files(self.second), {"ship-state.json": '{"phase": "plan"}', "story.md": "# Story\n"})
 
     def test_context_survives_removal_of_its_worktree(self):
         save(self.first, NAME)
         git(self.repo, "worktree", "remove", "--force", str(self.first))
         self.assertTrue(restore(self.second, NAME))
-        self.assertEqual(set(self.files(self.second)), {"ship-state.json", "plan-001.md"})
+        self.assertEqual(set(self.files(self.second)), {"ship-state.json", "story.md"})
 
     def test_a_later_save_replaces_the_earlier_one(self):
         save(self.first, NAME)
         self.write(self.first, "ship-state.json", '{"phase": "execute"}')
-        (self.first / "context" / NAME / "plan-001.md").unlink()
+        (self.first / "context" / NAME / "story.md").unlink()
         save(self.first, NAME)
         restore(self.second, NAME)
         self.assertEqual(self.files(self.second), {"ship-state.json": '{"phase": "execute"}'})
@@ -85,7 +85,7 @@ class SaveRestoreTest(RepoTest):
         self.assertEqual(git(self.first, "rev-parse", "HEAD"), head)
         self.assertEqual(git(self.first, "diff", "--cached", "--name-only"), "")
         self.assertEqual(git(self.repo, "ls-tree", "-r", "--name-only", "refs/ship-context/001-counts").splitlines(),
-                         ["context/001-counts/plan-001.md", "context/001-counts/ship-state.json"])
+                         ["context/001-counts/ship-state.json", "context/001-counts/story.md"])
 
     def test_save_stores_a_gitignored_context_folder(self):
         (self.first / ".gitignore").write_text("context/\n")
@@ -116,6 +116,7 @@ class HookTest(RepoTest):
             self.first / "src" / "context.py",
             self.first / "context" / "loose.md",
             self.repo / ".claude" / "worktrees" / "gone" / "context" / NAME / "story.md",
+            self.second / "context" / "AuthContext" / "index.tsx",
         ]
         for path in paths:
             with self.subTest(path):
@@ -135,10 +136,10 @@ class MainTest(RepoTest):
         return code, out.getvalue(), err.getvalue()
 
     def test_hook_then_restore(self):
-        event = json.dumps({"tool_input": {"file_path": str(self.first / "context" / NAME / "plan-001.md")}})
+        event = json.dumps({"tool_input": {"file_path": str(self.first / "context" / NAME / "story.md")}})
         self.assertEqual(self.run_main(["hook"], stdin=event), (0, "", ""))
         self.assertEqual(self.run_main(["restore", NAME]), (0, "restored\n", ""))
-        self.assertEqual(set(self.files(self.second)), {"ship-state.json", "plan-001.md"})
+        self.assertEqual(set(self.files(self.second)), {"ship-state.json", "story.md"})
 
     def test_restore_reports_when_nothing_is_saved(self):
         self.assertEqual(self.run_main(["restore", NAME]), (0, "nothing saved\n", ""))
@@ -151,7 +152,6 @@ class MainTest(RepoTest):
                 self.assertIn("context_store: usage", err)
 
     def test_git_failure_exits_1_with_the_message(self):
-        event = json.dumps({"tool_input": {"file_path": str(self.first / "context" / "missing" / "story.md")}})
-        code, out, err = self.run_main(["hook"], stdin=event)
+        code, out, err = self.run_main(["restore", NAME], cwd=self.repo.parent)
         self.assertEqual((code, out), (1, ""))
-        self.assertTrue(err.startswith("context_store: git add failed"))
+        self.assertTrue(err.startswith("context_store: git rev-parse failed"), err)

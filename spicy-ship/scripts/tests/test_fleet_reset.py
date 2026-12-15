@@ -111,8 +111,17 @@ class ResetTest(unittest.TestCase):
         again = reset(self.manifest, self.repo)
         self.assertEqual(again, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": []})
 
-    def test_a_broken_manifest_changes_nothing(self):
-        self.manifest.write_text(json.dumps({"trunk": "main", "stories": [story("S1", "running")]}))
+    def test_a_manifest_with_contradicting_statuses_is_reset(self):
+        self.write(
+            story("S1", branch="ship/001-one", context="001-one"),
+            story("S2", "done", deps=["S1"], branch="ship/002-two"),
+        )
+        result = reset(self.manifest, self.repo)
+        self.assertEqual(result["worktrees_removed"], [str(self.worktree)])
+        self.assertEqual(json.loads(self.manifest.read_text())["stories"], [story("S1"), story("S2", deps=["S1"])])
+
+    def test_a_manifest_that_is_not_a_list_of_stories_changes_nothing(self):
+        self.manifest.write_text(json.dumps({"trunk": "main", "stories": ["S1"]}))
         before = self.manifest.read_text()
         with self.assertRaises(FleetError):
             reset(self.manifest, self.repo)

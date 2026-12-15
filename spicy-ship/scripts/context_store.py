@@ -16,6 +16,7 @@ import tempfile
 
 REF_PREFIX = "refs/ship-context/"
 CONTEXT_FILE = re.compile(r"^(?P<root>.*/\.claude/worktrees/[^/]+)/context/(?P<name>[^/]+)/.+")
+MARKER = "story.md"
 IDENTITY = ("-c", "user.name=spicy-ship", "-c", "user.email=spicy-ship@localhost")
 
 
@@ -37,9 +38,11 @@ def save(root, name):
 def restore(root, name):
     """Write the saved context/<name> into the worktree at root; return False when nothing is saved."""
     ref = REF_PREFIX + name
-    known = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", ref], capture_output=True)
-    if known.returncode != 0:
+    known = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", ref], capture_output=True, text=True)
+    if known.returncode == 1:
         return False
+    if known.returncode != 0:
+        raise StoreError(f"git rev-parse failed: {known.stderr.strip()}")
     with tempfile.TemporaryDirectory() as tmp:
         index = os.path.join(tmp, "index")
         _git(root, index, "read-tree", ref)
@@ -48,10 +51,14 @@ def restore(root, name):
 
 
 def save_from_event(event):
-    """Save the context folder a Write or Edit hook event touched; return its ref, or None for any other file."""
+    """Save the story context folder a Write or Edit hook event touched and return its ref.
+
+    Any other file returns None: one outside a worktree's context/<name>/, or in a folder
+    that holds no story.md and so is not a story's context.
+    """
     path = event.get("tool_input", {}).get("file_path") or ""
     match = CONTEXT_FILE.match(path)
-    if not match or not os.path.isdir(match["root"]):
+    if not match or not os.path.isfile(os.path.join(match["root"], "context", match["name"], MARKER)):
         return None
     return save(match["root"], match["name"])
 
