@@ -38,7 +38,8 @@ saves the folder to git each time a file in it is written, so it outlives your w
 
 ## Output
 
-End your reply with the return envelope: `status`, `artifact` the path of `ship-state.json`, and a
+End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
+`NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status`, `artifact` the path of `ship-state.json`, and a
 `summary` of five lines: `worktree: <path>` with the output of `git rev-parse --show-toplevel`,
 `title: <the story's title>`, each gate's outcome with its rounds, the code review's `lenses:` or
 `single-pass:` line, and the test result line. With `NEEDS_INPUT`,

@@ -50,6 +50,12 @@ Write `/context/[nnn]-{slug}/<mode>-fixes-r{round}.json`:
  {"id": "F5", "resolution": "rejected", "note": "AC-4 requires the sync call; timeout added instead"}]
 ```
 
-End your reply with the return envelope: `status`, `artifact` the fixes file, `summary` with the
+End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
+`NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status`, `artifact` the fixes file, `summary` with the
 commit hash in code mode and the count of fixed and rejected ids, empty `questions`, `decisions`
 for any rejection.
+
+Before you reply, append every decision you made to `decisions.md` in the context folder, one
+line each: `- D<n> · fixer · <question> → <chosen> · <reversibility> · <why>`. Create the file
+with Write if it does not exist, otherwise append with Edit. The envelope's `decisions` repeats
+them as objects with `id`, `question`, `chosen`, `why` and `reversibility`.

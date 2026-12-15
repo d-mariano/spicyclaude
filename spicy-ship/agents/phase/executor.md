@@ -50,5 +50,11 @@ Before returning `NEEDS_INPUT`, commit the parent tasks that are complete so not
 
 ## Output
 
-End your reply with the return envelope: `status`, `artifact` the progress file, `summary` with
+End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
+`NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status`, `artifact` the progress file, `summary` with
 the test command and its result line plus the commits made, `questions`, `decisions`.
+
+Before you reply, append every decision you made to `decisions.md` in the context folder, one
+line each: `- D<n> · executor · <question> → <chosen> · <reversibility> · <why>`. Create the file
+with Write if it does not exist, otherwise append with Edit. The envelope's `decisions` repeats
+them as objects with `id`, `question`, `chosen`, `why` and `reversibility`.
