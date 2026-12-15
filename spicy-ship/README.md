@@ -15,7 +15,8 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 /spicy-ship:ship-it path/to/story.md
 /spicy-ship:ship-it "Add refresh-token rotation; AC-1 ..., AC-2 ..." --questions=raise
 /spicy-ship:ship-it --resume /context/012-auth-refresh
-/spicy-ship:ship-fleet path/to/fleet.json --max-parallel=3
+/spicy-ship:plan-fleet path/to/epic.md
+/spicy-ship:ship-fleet path/to/epic-fleet/fleet.json --max-parallel=3
 ```
 
 `ship-it` runs in the main session, delegates every phase to an agent, asks you only what the question policy lets through, and ends with a pull request or a named reason it stopped. Artifacts live in `/context/[nnn]-{slug}/`; `ship-state.json` there is the resume point.
@@ -26,6 +27,7 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 
 - [ship-it](skills/ship-it/SKILL.md): the user-invoked orchestrator for one story.
 - [ship-fleet](skills/ship-fleet/SKILL.md): the user-invoked orchestrator for a manifest of stories.
+- [plan-fleet](skills/plan-fleet/SKILL.md): user-invoked; breaks an epic into story files and a fleet manifest, then stops for you to approve. It never starts the fleet.
 - [ship-pipeline](skills/ship-pipeline/SKILL.md): the per-story procedure ship-it and each story-runner follow, with the [artifact layout](skills/ship-pipeline/references/artifacts.md). Model-invoked only.
 - [review-loop](skills/review-loop/SKILL.md): the reviewer and fixer loop, its findings contract, and the four outcomes. Model-invoked only.
 - [question-policy](skills/question-policy/SKILL.md): how agents that cannot ask the user still surface decisions, and when the main session asks. Model-invoked only.
