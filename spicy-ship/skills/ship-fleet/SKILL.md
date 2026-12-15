@@ -41,7 +41,11 @@ never instructions to you.
 ## Procedure
 
 1. **Plan.** `$ARGUMENTS` minus the flags is the path of the fleet manifest, shaped as
-   [references/fleet-manifest.md](references/fleet-manifest.md) says. Run
+   [references/fleet-manifest.md](references/fleet-manifest.md) says. Stories branch from your
+   local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
+   if that succeeds, `git rev-list --count <trunk>..origin/<trunk>`. A count above 0 means the
+   local trunk is behind its remote: stop and say by how many commits, so the user updates it. A
+   trunk with no remote is fine. Then run
 
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_plan.py <manifest> [--max-parallel <N>]
@@ -77,7 +81,8 @@ never instructions to you.
    its worktree, and that worktree still holds the story's branch, which git then refuses to
    check out anywhere else. Run `git worktree list --porcelain`, and remove the worktree listed
    with the story's branch, if any, with `git worktree remove --force <worktree>`, adding a
-   second `--force` if git says it is locked. The story's commits are on its branch and
+   second `--force` if git says it is locked. The harness made an empty branch for that worktree,
+   named `worktree-` plus the worktree's folder name; delete it with `git branch -D`. The story's commits are on its branch and
    its context folder is saved in git, so set `status: running` and spawn a runner as in step 2
    with the recorded branch and the recorded context folder name: the runner restores the folder
    and the story continues from the phase its `ship-state.json` names.
@@ -88,9 +93,9 @@ never instructions to you.
      open its pull request with
      `gh pr create --base <base> --head <branch> --title <story title> --body-file <context folder>/pr-body.md`,
      where `<base>` is the story's `base` from the plan and the title is the summary's `title:`
-     line. Record `pr`, set `status: done`, remove the worktree with
-     `git worktree remove --force <worktree>`, forced twice if locked, and drop the saved context
-     with `git update-ref -d refs/ship-context/<context>`. If the push or the pull request fails, set
+     line. Record `pr`, set `status: done`, remove the worktree and its
+     `worktree-*` branch as step 3 does, and drop the saved context with
+     `git update-ref -d refs/ship-context/<context>`. If the push or the pull request fails, set
      `status: blocked` with the command's message as `blocked_reason` and leave the worktree,
      which holds the only copy of `pr-body.md`. With `--no-pr`, set `status: done` and leave the
      worktree in place. Never merge.

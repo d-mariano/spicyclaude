@@ -2,7 +2,8 @@
 """Reset a fleet so its manifest can run again from the start.
 
 For every story of the manifest that was started: removes the worktree that holds its branch,
-with whatever is uncommitted in it, and deletes its saved context ref. Then sets every story
+with whatever is uncommitted in it and the empty worktree-* branch the harness made for it, and
+deletes its saved context ref. Then sets every story
 back to pending without its bookkeeping keys and deletes the ship-config.json beside the
 manifest. Branches are never deleted: the commits on them are the stories' work, and the next
 run numbers its stories past them. Prints what it removed and the branches it left as JSON.
@@ -19,6 +20,7 @@ from context_store import REF_PREFIX
 from fleet_plan import BOOKKEEPING_KEYS, FleetError, decide
 
 BRANCH_REF = "refs/heads/"
+HARNESS_BRANCH_PREFIX = "worktree-"
 
 
 def reset(manifest_path, repo="."):
@@ -35,6 +37,9 @@ def reset(manifest_path, repo="."):
         if holder:
             _git(repo, "worktree", "remove", "--force", "--force", holder)
             worktrees.append(holder)
+            leftover = HARNESS_BRANCH_PREFIX + Path(holder).name
+            if _git(repo, "for-each-ref", BRANCH_REF + leftover):
+                _git(repo, "branch", "-D", leftover)
         ref = REF_PREFIX + story.get("context", "")
         if "context" in story and _git(repo, "for-each-ref", ref):
             _git(repo, "update-ref", "-d", ref)

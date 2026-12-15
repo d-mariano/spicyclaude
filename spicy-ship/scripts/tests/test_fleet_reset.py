@@ -38,6 +38,8 @@ class ResetTest(unittest.TestCase):
         self.worktree = self.repo / ".claude" / "worktrees" / "agent-1"
         git(self.repo, "worktree", "add", "-q", "-b", "ship/001-one", str(self.worktree))
         git(self.repo, "worktree", "lock", str(self.worktree))
+        git(self.repo, "branch", "worktree-agent-1")
+        git(self.repo, "branch", "worktree-agent-9")
         note = self.worktree / "context" / "001-one" / "story.md"
         note.parent.mkdir(parents=True)
         note.write_text("one")
@@ -69,6 +71,13 @@ class ResetTest(unittest.TestCase):
         self.assertFalse(self.worktree.exists())
         self.assertEqual(git(self.repo, "for-each-ref", "refs/ship-context"), "")
         self.assertEqual(len(git(self.repo, "worktree", "list").splitlines()), 1)
+
+    def test_reset_deletes_only_the_harness_branch_of_a_removed_worktree(self):
+        reset(self.manifest, self.repo)
+        branches = git(self.repo, "branch", "--format=%(refname:short)").splitlines()
+        self.assertNotIn("worktree-agent-1", branches)
+        self.assertIn("worktree-agent-9", branches)
+        self.assertIn("ship/001-one", branches)
 
     def test_reset_sets_every_story_back_to_pending_and_drops_the_config(self):
         reset(self.manifest, self.repo)

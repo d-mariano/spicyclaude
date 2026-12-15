@@ -68,7 +68,9 @@ fails the gate too, set `status: blocked` with the gate's message and stop.
 ## Handling envelopes
 
 - Every envelope, whatever its status, is appended as one line to `envelopes.jsonl` in the
-  context folder, with the phase and round added: create it with Write when it does not exist,
+  context folder, with the phase and round added, `round` being `null` outside a review loop,
+  and `artifact` reduced to the file's name inside the context folder; the same goes for
+  `ship-state.json`. An absolute path dies with the worktree it points into. Create the file with Write when it does not exist,
   otherwise append with the Edit tool, never Write over it. The summaries are the record of what
   each agent reported, including a code-reviewer's `single-pass: ...`.
 - `DONE`: record the artifact in `ship-state.json` and move on. The agent has already appended its
