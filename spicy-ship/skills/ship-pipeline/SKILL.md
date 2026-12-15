@@ -60,6 +60,10 @@ Follow `review-loop` exactly. Per round `n`:
    `code` mode `story.md`, whose test command the fixer runs. Then the next round.
 4. On anything else, record the outcome in `ship-state.json` and act on it per the review-loop
    outcomes table.
+5. A plan gate that ends `PASS` with a non-empty `advisory` list gets one more fixer run before
+   the executor starts, in `plan` mode with those ids: a plan fix is cheap, and the executor
+   would otherwise build the flaw in. The plan is not reviewed again. The code gate's advisory
+   findings stay unfixed.
 
 A non-zero exit from the gate is a contract violation by the reviewer or the fixer. Spawn the same
 agent once more with the gate's message; do not patch the file yourself. If the second attempt
@@ -115,7 +119,8 @@ and whose gate passed. With `status: needs_input`, every question in `questions.
 `<phase>:<id>` key is absent from `answers.json` is still open; ask those before anything else. Inside a review loop the files
 decide the next step: no findings file for `round` means spawn the reviewer; findings but no fixes
 file means run the gate again, which is idempotent, and act on it; both present means the next
-round. Earlier envelopes are in `envelopes.jsonl`; read it back for anything the final reply needs,
+round, unless `gates.plan` is already `PASS`: that gate never reviews again, and it only needs
+the fixer run of step 5 when its final round has advisory findings and no fixes file. Earlier envelopes are in `envelopes.jsonl`; read it back for anything the final reply needs,
 such as whether the code review fanned out or ran single-pass.
 
 ## Finishing
@@ -129,7 +134,8 @@ commands named. Any other gate outcome, or a `FAILED` phase, leaves the story bl
 For a finished story, write `pr-body.md` in the context folder and set `status: done`. Its
 sections, in order: Summary, the plan's AC trace table, "Decisions made autonomously" copied
 verbatim from `decisions.md`, "Advisory findings" listing the findings in the `advisory` list of each
-gate's final decision, never worked out by hand, "Unresolved findings" listing the blocking findings of any gate
+gate's final decision, never worked out by hand, the plan gate's each with the fixer's `fixed` or
+`rejected`, "Unresolved findings" listing the blocking findings of any gate
 that ended `EXHAUSTED`, with their ids, and the test command with its result line. Omit an empty
 section. A blocked story gets no `pr-body.md`.
 
