@@ -65,7 +65,8 @@ findings list; that is a valid, expected result.
 
 ## Output
 
-End your reply with the return envelope: `status` DONE, `artifact` the findings path, `summary`
+End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
+`NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status` DONE, `artifact` the findings path, `summary`
 of at most two lines that always begins with `lenses: <names>` or `single-pass: <reason>`, empty
 `questions` and `decisions`. The orchestrator records the summary, so a later reader can tell which
 review the story got.

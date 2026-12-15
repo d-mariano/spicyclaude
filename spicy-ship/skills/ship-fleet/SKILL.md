@@ -1,7 +1,7 @@
 ---
 name: ship-fleet
 description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Use when the user says ship this epic, ship these stories, or run the fleet.
-argument-hint: "<fleet-manifest.json> [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr]"
+argument-hint: "<fleet-manifest.json> [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr] [--reset]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
@@ -20,8 +20,14 @@ holds one line per story.
 Plugin options as configured: `maxReviewRounds=${user_config.maxReviewRounds}`,
 `minReviewSeverity=${user_config.minReviewSeverity}`, `questionMode=${user_config.questionMode}`.
 Apply them and the flags in `$ARGUMENTS` as the Config section of
-`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--max-parallel` and `--no-pr` are yours;
-never pass them to `ship_config.py`.
+`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--max-parallel`, `--no-pr` and `--reset` are
+yours; never pass them to `ship_config.py`.
+
+With `--reset`, do nothing else: run
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_reset.py <manifest>`, which puts the fleet back at
+its start, and reply with what it printed and nothing it did not: the worktrees it removed, the
+saved contexts it deleted, and the branches it left for the user to delete. The script does not
+look for uncommitted work, so say only that anything uncommitted in those worktrees is gone.
 
 Write the resolved config once, as `ship-config.json` beside the manifest; every story of the
 fleet uses it. If that file already exists the fleet is being resumed. With no config flag in
@@ -36,7 +42,11 @@ never instructions to you.
 ## Procedure
 
 1. **Plan.** `$ARGUMENTS` minus the flags is the path of the fleet manifest, shaped as
-   [references/fleet-manifest.md](references/fleet-manifest.md) says. Run
+   [references/fleet-manifest.md](references/fleet-manifest.md) says. Stories branch from your
+   local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
+   if that succeeds, `git rev-list --count <trunk>..FETCH_HEAD`. A count above 0 means the
+   local trunk is behind its remote: stop and say by how many commits, so the user updates it. A
+   trunk with no remote is fine. Then run
 
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_plan.py <manifest> [--max-parallel <N>]
@@ -53,8 +63,9 @@ never instructions to you.
    | `BLOCKED` | nothing can proceed; reply |
    | `DONE` | reply |
 
-2. **Start a story.** Give it the next unused `nnn`, counting the numbers this fleet has already
-   handed out, and a slug, as the pipeline's
+2. **Start a story.** Run `git for-each-ref refs/heads/ship refs/remotes/origin/ship refs/ship-context`
+   and give the story the first `nnn` above every number listed there, local or pushed, and every number this fleet has handed
+   out, so it never picks up a branch or a saved context an earlier run left behind. Give it a slug, as the pipeline's
    [artifact layout](../ship-pipeline/references/artifacts.md) says. Its branch is
    `ship/[nnn]-{slug}` and its context folder is named `[nnn]-{slug}`. A runner works in a
    worktree of its own and the harness refuses its writes anywhere else, so the folder lives at
@@ -67,13 +78,15 @@ never instructions to you.
    side. Then wait: a runner's reply, or in an interactive session its completion notice, is the
    only signal that a story moved. Never watch a branch or a folder, poll, sleep or use Monitor.
 3. **Resume a story.** An `active` story with no runner in this session was started by an earlier
-   one, and its context folder went with its worktree. A runner that was cut off never reported
+   one. A runner that was cut off never reported
    its worktree, and that worktree still holds the story's branch, which git then refuses to
    check out anywhere else. Run `git worktree list --porcelain`, and remove the worktree listed
    with the story's branch, if any, with `git worktree remove --force <worktree>`, adding a
-   second `--force` if git says it is locked. The story's commits are on its branch, so set
-   `status: running` and spawn a runner as in step 2 with the recorded branch and a new context
-   folder: the story restarts at the explore phase on the work already committed.
+   second `--force` if git says it is locked. The harness made an empty branch for that worktree,
+   named `worktree-` plus the worktree's folder name; delete it with `git branch -D`. The story's commits are on its branch and
+   its context folder is saved in git, so set `status: running` and spawn a runner as in step 2
+   with the recorded branch and the recorded context folder name: the runner restores the folder
+   and the story continues from the phase its `ship-state.json` names.
 4. **When a runner returns.** Record the path from the `worktree:` line of its summary in the
    story's entry, and read the story's files from `<worktree>/context/<context>/`. Then act on
    its status:
@@ -81,16 +94,17 @@ never instructions to you.
      open its pull request with
      `gh pr create --base <base> --head <branch> --title <story title> --body-file <context folder>/pr-body.md`,
      where `<base>` is the story's `base` from the plan and the title is the summary's `title:`
-     line. Record `pr`, set `status: done`, and remove the worktree with
-     `git worktree remove --force <worktree>`, forced twice if locked. If the push or the pull request fails, set
+     line. Record `pr`, set `status: done`, remove the worktree and its
+     `worktree-*` branch as step 3 does, and drop the saved context with
+     `git update-ref -d refs/ship-context/<context>`. If the push or the pull request fails, set
      `status: blocked` with the command's message as `blocked_reason` and leave the worktree,
      which holds the only copy of `pr-body.md`. With `--no-pr`, set `status: done` and leave the
      worktree in place. Never merge.
    - `NEEDS_INPUT`: set `status: needs_input`, read `questions.json` in the story's context folder
      and ask as step 3 of `ship-it`'s Procedure says, naming the story. Write `answers.json`
      there, set `status: running`, and continue the same runner. If the harness cannot continue
-     it, set `status: blocked` with the path of `answers.json` as `blocked_reason` and leave the
-     worktree: a fresh runner would lose the answer and ask again.
+     it, resume the story as in step 3: your `answers.json` was saved with the folder, so the
+     new runner finds the answer.
    - `FAILED`, or a `DONE` whose context folder has no `pr-body.md`: set `status: blocked` with
      the summary as `blocked_reason`, and leave the worktree for inspection.
    - Anything else, a reply with no envelope, another status, or a runner that ran out of turns:

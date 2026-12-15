@@ -112,5 +112,11 @@ exemption in place of the RED subtask. Grouping-only parents say `**Structural p
 
 Write `/context/[nnn]-{slug}/plan-[nnn].md`.
 
-End your reply with the return envelope: `status`, `artifact`,
+End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
+`NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status`, `artifact`,
 `summary` (at most five lines), `questions`, `decisions`.
+
+Before you reply, append every decision you made to `decisions.md` in the context folder, one
+line each: `- D<n> · planner · <question> → <chosen> · <reversibility> · <why>`. Create the file
+with Write if it does not exist, otherwise append with Edit. The envelope's `decisions` repeats
+them as objects with `id`, `question`, `chosen`, `why` and `reversibility`.

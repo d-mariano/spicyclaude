@@ -1,0 +1,8 @@
+{
+  "trunk": "main",
+  "stories": [
+    {"id": "S1", "story": "stories/s1-greeting.md", "depends_on": [], "status": "pending"},
+    {"id": "S2", "story": "stories/s2-farewell.md", "depends_on": [], "status": "pending"},
+    {"id": "S3", "story": "stories/s3-blank-name.md", "depends_on": ["S1"], "status": "pending"}
+  ]
+}

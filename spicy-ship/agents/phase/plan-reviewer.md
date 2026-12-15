@@ -64,5 +64,6 @@ under the same id. Then look for regressions the fixes introduced. Only then loo
 Write `/context/[nnn]-{slug}/plan-review-r{round}.json` exactly in the findings contract. Ids are
 `F1`, `F2`, ... and stay stable across rounds for the same issue.
 
-End your reply with the return envelope: `status` DONE, `artifact` the findings path, `summary`
+End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
+`NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status` DONE, `artifact` the findings path, `summary`
 of at most two lines, empty `questions` and `decisions`.

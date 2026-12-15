@@ -1,0 +1,157 @@
+"""Tests for context_store: a story's context folder survives the loss of its worktree."""
+
+import io
+import json
+import subprocess
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
+
+import context_store
+from context_store import restore, save, save_from_event
+
+NAME = "001-counts"
+
+
+def git(cwd, *args):
+    """Run git in cwd and return its output."""
+    done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+class RepoTest(unittest.TestCase):
+    """A repository with two agent worktrees, the first holding a context folder."""
+
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name).resolve() / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "root")
+        self.first = self.worktree("agent-1")
+        self.second = self.worktree("agent-2")
+        self.write(self.first, "ship-state.json", '{"phase": "plan"}')
+        self.write(self.first, "story.md", "# Story\n")
+
+    def worktree(self, agent):
+        path = self.repo / ".claude" / "worktrees" / agent
+        git(self.repo, "worktree", "add", "-q", "--detach", str(path))
+        return path
+
+    def write(self, root, file, text):
+        path = root / "context" / NAME / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def files(self, root):
+        folder = root / "context" / NAME
+        return {path.name: path.read_text() for path in folder.iterdir()} if folder.is_dir() else {}
+
+
+class SaveRestoreTest(RepoTest):
+    """save stores the folder on a ref; restore writes it into another worktree."""
+
+    def test_restore_brings_the_folder_back_in_another_worktree(self):
+        self.assertEqual(save(self.first, NAME), "refs/ship-context/001-counts")
+        self.assertTrue(restore(self.second, NAME))
+        self.assertEqual(self.files(self.second), {"ship-state.json": '{"phase": "plan"}', "story.md": "# Story\n"})
+
+    def test_context_survives_removal_of_its_worktree(self):
+        save(self.first, NAME)
+        git(self.repo, "worktree", "remove", "--force", str(self.first))
+        self.assertTrue(restore(self.second, NAME))
+        self.assertEqual(set(self.files(self.second)), {"ship-state.json", "story.md"})
+
+    def test_a_later_save_replaces_the_earlier_one(self):
+        save(self.first, NAME)
+        self.write(self.first, "ship-state.json", '{"phase": "execute"}')
+        (self.first / "context" / NAME / "story.md").unlink()
+        save(self.first, NAME)
+        restore(self.second, NAME)
+        self.assertEqual(self.files(self.second), {"ship-state.json": '{"phase": "execute"}'})
+
+    def test_restore_without_a_save_changes_nothing(self):
+        self.assertFalse(restore(self.second, NAME))
+        self.assertEqual(self.files(self.second), {})
+
+    def test_save_leaves_the_branch_index_and_other_stories_alone(self):
+        self.write(self.first, "../002-other/story.md", "other")
+        head = git(self.first, "rev-parse", "HEAD")
+        save(self.first, NAME)
+        self.assertEqual(git(self.first, "rev-parse", "HEAD"), head)
+        self.assertEqual(git(self.first, "diff", "--cached", "--name-only"), "")
+        self.assertEqual(git(self.repo, "ls-tree", "-r", "--name-only", "refs/ship-context/001-counts").splitlines(),
+                         ["context/001-counts/ship-state.json", "context/001-counts/story.md"])
+
+    def test_save_stores_a_gitignored_context_folder(self):
+        (self.first / ".gitignore").write_text("context/\n")
+        save(self.first, NAME)
+        self.assertTrue(restore(self.second, NAME))
+
+    def test_git_failure_raises(self):
+        with self.assertRaises(context_store.StoreError) as raised:
+            save(self.first, "missing")
+        self.assertIn("git add failed", str(raised.exception))
+
+
+class HookTest(RepoTest):
+    """The hook saves only writes inside a worktree's context folder."""
+
+    def event(self, path):
+        return {"tool_name": "Write", "tool_input": {"file_path": str(path)}}
+
+    def test_a_write_in_a_worktree_context_folder_is_saved(self):
+        path = self.write(self.first, "research-001.md", "notes")
+        self.assertEqual(save_from_event(self.event(path)), "refs/ship-context/001-counts")
+        restore(self.second, NAME)
+        self.assertEqual(self.files(self.second)["research-001.md"], "notes")
+
+    def test_other_writes_are_ignored(self):
+        paths = [
+            self.repo / "context" / NAME / "story.md",
+            self.first / "src" / "context.py",
+            self.first / "context" / "loose.md",
+            self.repo / ".claude" / "worktrees" / "gone" / "context" / NAME / "story.md",
+            self.second / "context" / "AuthContext" / "index.tsx",
+        ]
+        for path in paths:
+            with self.subTest(path):
+                self.assertIsNone(save_from_event(self.event(path)))
+        self.assertIsNone(save_from_event({"tool_name": "Write", "tool_input": {}}))
+        self.assertEqual(git(self.repo, "for-each-ref", "refs/ship-context"), "")
+
+
+class MainTest(RepoTest):
+    """The CLI saves from a hook event and restores by name from the current directory."""
+
+    def run_main(self, argv, stdin="", cwd=None):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(stdin)), redirect_stdout(out), redirect_stderr(err):
+            with mock.patch("os.getcwd", return_value=str(cwd or self.second)):
+                code = context_store.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_hook_then_restore(self):
+        event = json.dumps({"tool_input": {"file_path": str(self.first / "context" / NAME / "story.md")}})
+        self.assertEqual(self.run_main(["hook"], stdin=event), (0, "", ""))
+        self.assertEqual(self.run_main(["restore", NAME]), (0, "restored\n", ""))
+        self.assertEqual(set(self.files(self.second)), {"ship-state.json", "story.md"})
+
+    def test_restore_reports_when_nothing_is_saved(self):
+        self.assertEqual(self.run_main(["restore", NAME]), (0, "nothing saved\n", ""))
+
+    def test_bad_arguments_fail_loud(self):
+        for argv in ([], ["restore"], ["restore", "a/b"], ["save", NAME]):
+            with self.subTest(argv):
+                code, out, err = self.run_main(argv)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("context_store: usage", err)
+
+    def test_git_failure_exits_1_with_the_message(self):
+        code, out, err = self.run_main(["restore", NAME], cwd=self.repo.parent)
+        self.assertEqual((code, out), (1, ""))
+        self.assertTrue(err.startswith("context_store: git rev-parse failed"), err)
