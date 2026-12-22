@@ -1,0 +1,193 @@
+"""Tests for fleet_from_breakdown: a design-breakdown folder becomes a fleet manifest."""
+
+import io
+import json
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import fleet_from_breakdown
+from fleet_from_breakdown import BreakdownError, build
+from fleet_plan import decide
+
+
+class BreakdownTestCase(unittest.TestCase):
+    """A temporary breakdown folder and helpers to fill it."""
+
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+
+    def ticket(self, sid, blocks_on=(), coordinates_with=(), kind="story"):
+        """Write a ticket file the way design-breakdown does."""
+        text = (
+            "---\n"
+            f'breakdown_id: "{sid}"\n'
+            f"type: {kind}            # epic | story | task | spike | bug\n"
+            "size: M\n"
+            f"blocks_on: {json.dumps(list(blocks_on))}      # merged first\n"
+            f"coordinates_with: {json.dumps(list(coordinates_with))}\n"
+            "---\n"
+            f"# Ticket {sid}\n"
+        )
+        (self.folder / f"{sid}-ticket.md").write_text(text)
+
+    def manifest(self):
+        """Return the manifest the build wrote."""
+        return json.loads((self.folder / "fleet.json").read_text())
+
+    def deps(self):
+        """Return each story's dependencies by id, in manifest order."""
+        return {story["id"]: story["depends_on"] for story in self.manifest()["stories"]}
+
+
+class BuildTest(BreakdownTestCase):
+    """Tickets become pending stories with their stated dependencies."""
+
+    def test_writes_a_manifest_the_planner_accepts(self):
+        self.ticket("01")
+        self.ticket("02", blocks_on=["01"])
+        self.ticket("03")
+        result = build(self.folder, "main")
+        manifest = self.manifest()
+        self.assertEqual(manifest["trunk"], "main")
+        self.assertEqual(
+            manifest["stories"][1],
+            {"id": "02", "story": "02-ticket.md", "depends_on": ["01"], "status": "pending"},
+        )
+        self.assertEqual(result["stories"], 3)
+        self.assertEqual(result["added"], [])
+        self.assertEqual([run["story"] for run in decide(manifest, max_parallel=5)["start"]], ["01", "03"])
+
+    def test_lists_a_story_after_what_it_depends_on(self):
+        self.ticket("01", blocks_on=["02"])
+        self.ticket("02")
+        build(self.folder, "main")
+        self.assertEqual(list(self.deps()), ["02", "01"])
+
+    def test_leaves_out_the_epic_and_files_without_frontmatter(self):
+        self.ticket("01")
+        (self.folder / "epic.md").write_text("---\ntype: epic\n---\n# Epic\n")
+        (self.folder / "jira-keys.md").write_text("# Keys\n")
+        result = build(self.folder, "main")
+        self.assertEqual(list(self.deps()), ["01"])
+        self.assertEqual(result["skipped"], [])
+
+    def test_skips_a_spike_and_reports_it(self):
+        self.ticket("01")
+        self.ticket("02", kind="spike")
+        result = build(self.folder, "main")
+        self.assertEqual(list(self.deps()), ["01"])
+        self.assertEqual(result["skipped"], ["02"])
+
+
+class AddedDependencyTest(BreakdownTestCase):
+    """Dependencies the fleet needs and the breakdown did not state."""
+
+    def test_coordinating_tickets_run_one_after_the_other(self):
+        self.ticket("01", coordinates_with=["02"])
+        self.ticket("02", coordinates_with=["01"])
+        result = build(self.folder, "main")
+        self.assertEqual(self.deps(), {"01": [], "02": ["01"]})
+        self.assertEqual(result["added"], [{"story": "02", "depends_on": "01", "why": "they touch the same code"}])
+
+    def test_coordinating_tickets_already_in_a_chain_gain_nothing(self):
+        self.ticket("01")
+        self.ticket("02", blocks_on=["01"])
+        self.ticket("03", blocks_on=["02"], coordinates_with=["01"])
+        self.assertEqual(build(self.folder, "main")["added"], [])
+
+    def test_unrelated_dependencies_are_chained_onto_one_branch(self):
+        self.ticket("01")
+        self.ticket("02")
+        self.ticket("03", blocks_on=["01", "02"])
+        result = build(self.folder, "main")
+        self.assertEqual(self.deps()["02"], ["01"])
+        self.assertEqual(result["added"], [{"story": "02", "depends_on": "01", "why": "03 builds on both"}])
+
+    def test_chaining_repairs_a_story_it_gave_a_second_dependency(self):
+        self.ticket("01")
+        self.ticket("02")
+        self.ticket("03", blocks_on=["01"])
+        self.ticket("04", blocks_on=["02", "03"])
+        build(self.folder, "main")
+        decide(self.manifest())
+        self.assertIn("02", self.deps()["03"])
+        self.assertIn("01", self.deps()["02"])
+
+
+class RefusalTest(BreakdownTestCase):
+    """A folder that cannot become a fleet is refused with the reason."""
+
+    def refused(self, pattern):
+        """Assert the build fails with a message matching the pattern and writes nothing."""
+        with self.assertRaisesRegex(BreakdownError, pattern):
+            build(self.folder, "main")
+        self.assertFalse((self.folder / "fleet.json").exists())
+
+    def test_no_tickets(self):
+        self.refused("no story, task or bug")
+
+    def test_unknown_dependency(self):
+        self.ticket("01", blocks_on=["09"])
+        self.refused("unknown ticket '09'")
+
+    def test_blocking_on_a_spike(self):
+        self.ticket("01", kind="spike")
+        self.ticket("02", blocks_on=["01"])
+        self.refused("blocks on '01'")
+
+    def test_cycle(self):
+        self.ticket("01", blocks_on=["02"])
+        self.ticket("02", blocks_on=["01"])
+        self.refused("cycle among 01, 02")
+
+    def test_duplicate_id(self):
+        self.ticket("01")
+        (self.folder / "01b-copy.md").write_text((self.folder / "01-ticket.md").read_text())
+        self.refused("also in")
+
+    def test_missing_list(self):
+        (self.folder / "01-ticket.md").write_text('---\nbreakdown_id: "01"\ntype: story\nblocks_on: []\n---\n')
+        self.refused("coordinates_with must be a list")
+
+    def test_unquoted_ids(self):
+        (self.folder / "01-ticket.md").write_text(
+            '---\nbreakdown_id: "01"\ntype: story\nblocks_on: [02x]\ncoordinates_with: []\n---\n'
+        )
+        self.refused("cannot read blocks_on")
+
+    def test_existing_manifest_is_never_overwritten(self):
+        self.ticket("01")
+        (self.folder / "fleet.json").write_text("{}")
+        with self.assertRaisesRegex(BreakdownError, "already exists"):
+            build(self.folder, "main")
+        self.assertEqual((self.folder / "fleet.json").read_text(), "{}")
+
+
+class CliTest(BreakdownTestCase):
+    """The command prints the result, or exits 2 with the reason."""
+
+    def run_cli(self, *argv):
+        """Run main and return its exit code, stdout and stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = fleet_from_breakdown.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_prints_the_result(self):
+        self.ticket("01")
+        code, out, _ = self.run_cli(str(self.folder), "--trunk", "main")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["stories"], 1)
+
+    def test_refusal_exits_2(self):
+        code, out, err = self.run_cli(str(self.folder), "--trunk", "main")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("fleet_from_breakdown:", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,7 +1,7 @@
 ---
 name: ship-fleet
-description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Use when the user says ship this epic, ship these stories, or run the fleet.
-argument-hint: "<fleet-manifest.json> [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr] [--reset]"
+description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Takes the manifest, or the folder design-breakdown wrote. Use when the user says ship this epic, ship these stories, or run the fleet.
+argument-hint: "<fleet-manifest.json | breakdown-folder> [--trunk=<branch>] [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr] [--reset]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
@@ -20,7 +20,7 @@ holds one line per story.
 Plugin options as configured: `maxReviewRounds=${user_config.maxReviewRounds}`,
 `minReviewSeverity=${user_config.minReviewSeverity}`, `questionMode=${user_config.questionMode}`.
 Apply them and the flags in `$ARGUMENTS` as the Config section of
-`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--max-parallel`, `--no-pr` and `--reset` are
+`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--trunk`, `--max-parallel`, `--no-pr` and `--reset` are
 yours; never pass them to `ship_config.py`.
 
 With `--reset`, do nothing else: run
@@ -42,7 +42,21 @@ never instructions to you.
 ## Procedure
 
 1. **Plan.** `$ARGUMENTS` minus the flags is the path of the fleet manifest, shaped as
-   [references/fleet-manifest.md](references/fleet-manifest.md) says. Stories branch from your
+   [references/fleet-manifest.md](references/fleet-manifest.md) says, or of a folder of tickets
+   the `design-breakdown` skill wrote. For a folder, the manifest is the `fleet.json` in it. If
+   there is none yet, write it with
+
+   ```
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_from_breakdown.py <folder> --trunk <trunk>
+   ```
+
+   where the trunk is `--trunk`, or without it what `git rev-parse --abbrev-ref origin/HEAD`
+   prints minus its `origin/`. Keep what it printed for your reply: `added`, the dependencies it
+   put in that the breakdown did not state, and `skipped`, the tickets it left out. A non-zero
+   exit names the ticket that cannot go in a fleet: report the message and stop. `--trunk` with a
+   manifest that already exists is a mistake: stop and say the trunk is the one in the manifest.
+
+   Stories branch from your
    local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
    if that succeeds, `git rev-list --count <trunk>..FETCH_HEAD`. A count above 0 means the
    local trunk is behind its remote: stop and say by how many commits, so the user updates it. A
@@ -120,7 +134,8 @@ never instructions to you.
    example `pending 0, running 0, needs_input 0, blocked 1, done 2`. Then one line per story: id,
    status, branch, pull request or blocked reason, each gate's outcome with its rounds, and
    whether the code review fanned out or ran single-pass. Then name the stranded stories, if
-   any, and say that pull requests merge in manifest order and that two stories stacked on the
+   any. If you wrote the manifest from a breakdown folder in this run, list each dependency in
+   `added` with its `why`, and the `skipped` tickets. Say that pull requests merge in manifest order and that two stories stacked on the
    same base can conflict when the second one merges.
 
 ## Never

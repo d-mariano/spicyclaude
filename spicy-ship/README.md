@@ -15,19 +15,18 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 /spicy-ship:ship-it path/to/story.md
 /spicy-ship:ship-it "Add refresh-token rotation; AC-1 ..., AC-2 ..." --questions=raise
 /spicy-ship:ship-it --resume /context/012-auth-refresh
-/spicy-ship:plan-fleet path/to/epic.md
-/spicy-ship:ship-fleet path/to/epic-fleet/fleet.json --max-parallel=3
+/spicy-ship:ship-fleet path/to/fleet.json --max-parallel=3
+/spicy-ship:ship-fleet breakdown/
 ```
 
 `ship-it` runs in the main session, delegates every phase to an agent, asks you only what the question policy lets through, and ends with a pull request or a named reason it stopped. Artifacts live in `/context/[nnn]-{slug}/`; `ship-state.json` there is the resume point.
 
-`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md) and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
+`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
 
 ## Skills
 
 - [ship-it](skills/ship-it/SKILL.md): the user-invoked orchestrator for one story.
 - [ship-fleet](skills/ship-fleet/SKILL.md): the user-invoked orchestrator for a manifest of stories.
-- [plan-fleet](skills/plan-fleet/SKILL.md): user-invoked; breaks an epic into story files and a fleet manifest, then stops for you to approve. It never starts the fleet.
 - [ship-pipeline](skills/ship-pipeline/SKILL.md): the per-story procedure ship-it and each story-runner follow, with the [artifact layout](skills/ship-pipeline/references/artifacts.md). Model-invoked only.
 - [review-loop](skills/review-loop/SKILL.md): the reviewer and fixer loop, its findings contract, and the four outcomes. Model-invoked only.
 - [question-policy](skills/question-policy/SKILL.md): how agents that cannot ask the user still surface decisions, and when the main session asks. Model-invoked only.
@@ -56,6 +55,7 @@ Standard library only, so they run wherever Claude Code runs.
 - `scripts/conduct_guard.py` is a `PreToolUse` hook, wired in `hooks/hooks.json`. It refuses a Bash call from any `spicy-ship` agent that is not one plain command, so a broken conduct rule fails at once instead of prompting.
 - `scripts/context_store.py` is a `PostToolUse` hook. It saves a fleet story's context folder to `refs/ship-context/<name>` whenever a file in it is written, and `restore <name>` writes it back, so a story resumes from its last phase after its worktree is lost.
 - `scripts/fleet_reset.py` puts a fleet back at its start, which `ship-fleet --reset` runs: it removes the worktrees and saved contexts of the manifest's stories, sets every story to pending and deletes the fleet's `ship-config.json`. It never deletes a branch.
+- `scripts/fleet_from_breakdown.py` writes a fleet manifest from a `design-breakdown` folder. A ticket's `blocks_on` becomes its dependencies; tickets that `coordinates_with` each other, and unrelated tickets a later one builds on, are put in sequence, and each added dependency is printed.
 - `scripts/fleet_plan.py` validates a fleet manifest, a list of stories with their dependencies, and prints which stories start now, the branch each stacks on, and how many stories are in each status. Stories that do not depend on each other start together, up to `--max-parallel`.
 
 Run the tests with:

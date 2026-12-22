@@ -1,6 +1,6 @@
 # Fleet manifest
 
-One JSON file describes a fleet. Whoever plans the fleet writes the trunk and, for each story, the
+One JSON file describes a fleet. Whoever plans the fleet, by hand or with `fleet_from_breakdown.py`, writes the trunk and, for each story, the
 first four fields; `ship-fleet` fills in the rest as stories run, in place.
 
 ```json
