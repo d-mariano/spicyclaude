@@ -1,7 +1,7 @@
 ---
 name: ship-it
 description: Implement one well-defined story end to end without supervision: explore, plan, plan review loop, execute, code review loop, pull request. Use when the user says ship it, ship this story, or implement this story unattended.
-argument-hint: "<story-file | story text> [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr] [--resume <context-folder>]"
+argument-hint: "<story-file | story text> [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--no-pr] [--resume <context-folder>]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
@@ -19,12 +19,17 @@ That is the baseline: environment, project file and defaults. Two more sources m
 if either does you run the command once yourself and use its output instead:
 
 - **Plugin options.** As configured: `maxReviewRounds=${user_config.maxReviewRounds}`,
-  `minReviewSeverity=${user_config.minReviewSeverity}`, `questionMode=${user_config.questionMode}`.
-  An option whose value above still reads `${user_config...}` is unset, or the plugin was loaded
-  from a directory rather than installed; skip it. Pass each set one as `--plugin-config KEY=VALUE`.
-- **Skill arguments.** Any `--max-review-rounds`, `--min-severity`, `--fix-floor`, `--questions`,
-  `--escalate`, `--plan-*` or `--code-*` flag in `$ARGUMENTS` is appended after the plugin options;
-  arguments beat every other source.
+  `minSeverity=${user_config.minSeverity}`, `fixFloor=${user_config.fixFloor}`,
+  `questionMode=${user_config.questionMode}`, `escalate=${user_config.escalate}`,
+  `maxParallel=${user_config.maxParallel}`.
+  An option whose value above still reads `${user_config...}` is unset, or the skill was not
+  loaded from an installed plugin; skip it, and the built-in default applies. Pass each set one
+  as `--plugin-config KEY=VALUE`.
+- **Skill arguments.** Every option above is also a flag, its name in lower case with hyphens:
+  `--max-review-rounds`, `--min-severity`, `--fix-floor`, `--question-mode`, `--escalate`,
+  `--max-parallel`. The three review flags also take a `--plan-` or `--code-` prefix for one
+  gate. Any of these in `$ARGUMENTS` is appended after the plugin options; arguments beat every
+  other source.
 
 Never pass an unexpanded `${user_config...}` value into a shell command; the command is refused
 before it runs. `${CLAUDE_PLUGIN_ROOT}` is substituted by the harness before you see it and is fine.

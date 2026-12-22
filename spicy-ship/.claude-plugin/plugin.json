@@ -1,6 +1,6 @@
 {
   "name": "spicy-ship",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Unattended story shipping: ship-it for one story, ship-fleet for a manifest of stories, a design-breakdown folder or a Jira epic as stacked pull requests in parallel worktrees, phase agents (explore, plan, review, execute, fix), shared review-loop and question-policy contracts, deterministic config resolution and review gating.",
   "author": {
     "name": "dave",
@@ -15,15 +15,27 @@
     "maxReviewRounds": {
       "type": "number",
       "title": "Max review rounds",
-      "description": "Reviewer and fixer rounds per gate before the loop reports EXHAUSTED.",
+      "description": "Reviewer and fixer rounds per gate before the loop reports EXHAUSTED. Flag: --max-review-rounds.",
       "default": 3,
       "min": 1
     },
-    "minReviewSeverity": {
+    "minSeverity": {
       "type": "string",
       "title": "Minimum severity that triggers another round",
-      "description": "Findings below this severity are fixed opportunistically but never cause a re-review.",
+      "description": "Findings below this severity never cause a re-review. Flag: --min-severity.",
       "default": "High",
+      "options": [
+        "Critical",
+        "High",
+        "Medium",
+        "Low"
+      ]
+    },
+    "fixFloor": {
+      "type": "string",
+      "title": "Fix floor",
+      "description": "Findings at or above this severity are fixed; it cannot be stricter than the minimum severity. Flag: --fix-floor.",
+      "default": "Medium",
       "options": [
         "Critical",
         "High",
@@ -34,12 +46,25 @@
     "questionMode": {
       "type": "string",
       "title": "Open-question mode",
-      "description": "auto decides and logs; raise asks before continuing.",
+      "description": "auto decides and logs; raise asks before continuing. Flag: --question-mode.",
       "default": "auto",
       "options": [
         "auto",
         "raise"
       ]
+    },
+    "escalate": {
+      "type": "string",
+      "title": "Questions that are always asked",
+      "description": "Comma-separated: irreversible, external, or none. Flag: --escalate.",
+      "default": "irreversible"
+    },
+    "maxParallel": {
+      "type": "number",
+      "title": "Max parallel stories",
+      "description": "Stories a fleet runs at once. Flag: --max-parallel.",
+      "default": 2,
+      "min": 1
     }
   }
 }

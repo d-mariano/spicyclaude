@@ -13,7 +13,7 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 
 ```
 /spicy-ship:ship-it path/to/story.md
-/spicy-ship:ship-it "Add refresh-token rotation; AC-1 ..., AC-2 ..." --questions=raise
+/spicy-ship:ship-it "Add refresh-token rotation; AC-1 ..., AC-2 ..." --question-mode=raise
 /spicy-ship:ship-it --resume /context/012-auth-refresh
 /spicy-ship:ship-fleet path/to/fleet.json --max-parallel=3
 /spicy-ship:ship-fleet breakdown/
@@ -88,15 +88,20 @@ Without it the code-reviewer falls back to a single consolidated pass, says `sin
 
 ## Configuration
 
-Highest precedence first.
+Every setting has one name. Its flag, environment variable and plugin option are that name respelled, and all of them fall back to the same built-in default, so a skill loaded outside an installed plugin, where plugin options do not exist, behaves the same.
 
-| Source | Example |
-|---|---|
-| Skill arguments | `--max-review-rounds=5 --min-severity=Medium --plan-rounds=2 --questions=raise` |
-| Environment | `SPICY_MAX_REVIEW_ROUNDS`, `SPICY_REVIEW_MIN_SEVERITY`, `SPICY_QUESTION_MODE`, `SPICY_PLAN_MAX_ROUNDS`, `SPICY_CODE_MIN_SEVERITY` |
-| Project file | `.claude/spicyclaude.json`, see below |
-| Plugin options | `/plugin configure spicy-ship@spicyclaude`; an option reaches the skill only when it is set and the plugin is installed from a marketplace, never from a `--plugin-dir` load |
-| Defaults | 3 rounds, `High`, fix floor `Medium`, mode `auto`, escalate `irreversible` |
+| Setting | Flag | Environment | Plugin option | Default |
+|---|---|---|---|---|
+| Review rounds per gate | `--max-review-rounds` | `SPICY_MAX_REVIEW_ROUNDS` | `maxReviewRounds` | 3 |
+| Severity that forces another round | `--min-severity` | `SPICY_MIN_SEVERITY` | `minSeverity` | `High` |
+| Severity that gets fixed | `--fix-floor` | `SPICY_FIX_FLOOR` | `fixFloor` | `Medium` |
+| Open questions: `auto` or `raise` | `--question-mode` | `SPICY_QUESTION_MODE` | `questionMode` | `auto` |
+| Questions always asked | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
+| Stories a fleet runs at once | `--max-parallel` | `SPICY_MAX_PARALLEL` | `maxParallel` | 2 |
+
+The three review settings also take a `plan-` or `code-` prefix as a flag or variable, for one gate: `--plan-max-review-rounds=2`, `SPICY_CODE_MIN_SEVERITY`. Flags such as `--no-pr`, `--reset`, `--sync`, `--trunk` and `--resume` say what one run does and are not settings.
+
+Sources, highest precedence first: skill arguments, environment, the project file `.claude/spicyclaude.json`, plugin options (`/plugin configure spicy-ship@spicyclaude`; they reach a skill only when the plugin is installed from a marketplace, never from a `--plugin-dir` load), built-in defaults. The project file:
 
 ```json
 {
@@ -104,7 +109,8 @@ Highest precedence first.
     "default": {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"},
     "plan": {"max_rounds": 2}
   },
-  "questions": {"mode": "auto", "escalate": ["irreversible"]}
+  "questions": {"mode": "auto", "escalate": ["irreversible"]},
+  "fleet": {"max_parallel": 2}
 }
 ```
 
