@@ -17,11 +17,12 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 /spicy-ship:ship-it --resume /context/012-auth-refresh
 /spicy-ship:ship-fleet path/to/fleet.json --max-parallel=3
 /spicy-ship:ship-fleet breakdown/
+/spicy-ship:ship-fleet AGAI-595
 ```
 
 `ship-it` runs in the main session, delegates every phase to an agent, asks you only what the question policy lets through, and ends with a pull request or a named reason it stopped. Artifacts live in `/context/[nnn]-{slug}/`; `ship-state.json` there is the resume point.
 
-`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
+`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces or from a [Jira epic](skills/ship-fleet/references/jira-epic.md) read through the Atlassian MCP server, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
 
 ## Skills
 
