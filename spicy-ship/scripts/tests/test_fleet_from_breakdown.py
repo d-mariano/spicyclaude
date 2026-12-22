@@ -118,6 +118,58 @@ class AddedDependencyTest(BreakdownTestCase):
         self.assertIn("01", self.deps()["02"])
 
 
+class SyncTest(BreakdownTestCase):
+    """A sync rebuilds the manifest from the tickets and keeps what the fleet has done."""
+
+    def setUp(self):
+        super().setUp()
+        self.ticket("01")
+        self.ticket("02", blocks_on=["01"])
+        self.ticket("03")
+        build(self.folder, "main")
+        manifest = self.manifest()
+        manifest["stories"][0].update(status="done", branch="ship/001-one", pr="https://example/1")
+        (self.folder / "fleet.json").write_text(json.dumps(manifest))
+        self.done = manifest["stories"][0]
+
+    def test_keeps_a_started_story_and_the_trunk(self):
+        self.ticket("01", blocks_on=["03"])
+        build(self.folder, sync=True)
+        self.assertEqual(self.manifest()["trunk"], "main")
+        self.assertEqual(self.manifest()["stories"][0], self.done)
+
+    def test_adds_a_new_ticket_and_updates_a_pending_one(self):
+        self.ticket("02", blocks_on=["01", "04"])
+        self.ticket("04", blocks_on=["01"])
+        result = build(self.folder, sync=True)
+        self.assertEqual(result["new"], ["04"])
+        self.assertEqual(self.deps()["02"], ["01", "04"])
+        decide(self.manifest())
+
+    def test_drops_a_pending_story_whose_ticket_is_gone(self):
+        (self.folder / "03-ticket.md").unlink()
+        result = build(self.folder, sync=True)
+        self.assertEqual(result["removed"], ["03"])
+        self.assertEqual(list(self.deps()), ["01", "02"])
+
+    def test_keeps_a_started_story_whose_ticket_is_gone(self):
+        (self.folder / "01-ticket.md").unlink()
+        build(self.folder, sync=True)
+        self.assertEqual(self.manifest()["stories"][0], self.done)
+        self.assertEqual(self.deps()["02"], ["01"])
+
+    def test_a_new_ticket_waits_for_the_started_story_it_coordinates_with(self):
+        self.ticket("00", coordinates_with=["01"])
+        result = build(self.folder, sync=True)
+        self.assertEqual(self.deps()["00"], ["01"])
+        self.assertEqual(result["added"][0]["story"], "00")
+
+    def test_needs_a_manifest(self):
+        (self.folder / "fleet.json").unlink()
+        with self.assertRaisesRegex(BreakdownError, "cannot sync"):
+            build(self.folder, sync=True)
+
+
 class RefusalTest(BreakdownTestCase):
     """A folder that cannot become a fleet is refused with the reason."""
 
@@ -182,6 +234,14 @@ class CliTest(BreakdownTestCase):
         code, out, _ = self.run_cli(str(self.folder), "--trunk", "main")
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["stories"], 1)
+
+    def test_sync_prints_what_changed(self):
+        self.ticket("01")
+        self.run_cli(str(self.folder), "--trunk", "main")
+        self.ticket("02")
+        code, out, _ = self.run_cli(str(self.folder), "--sync")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["new"], ["02"])
 
     def test_refusal_exits_2(self):
         code, out, err = self.run_cli(str(self.folder), "--trunk", "main")

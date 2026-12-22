@@ -1,7 +1,7 @@
 ---
 name: ship-fleet
 description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Takes the manifest, the folder design-breakdown wrote, or a Jira epic key. Use when the user says ship this epic, ship these stories, or run the fleet.
-argument-hint: "<fleet-manifest.json | breakdown-folder | JIRA-EPIC-KEY> [--trunk=<branch>] [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr] [--reset]"
+argument-hint: "<fleet-manifest.json | breakdown-folder | JIRA-EPIC-KEY> [--trunk=<branch>] [--sync] [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--questions=auto|raise] [--no-pr] [--reset]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
@@ -20,7 +20,7 @@ holds one line per story.
 Plugin options as configured: `maxReviewRounds=${user_config.maxReviewRounds}`,
 `minReviewSeverity=${user_config.minReviewSeverity}`, `questionMode=${user_config.questionMode}`.
 Apply them and the flags in `$ARGUMENTS` as the Config section of
-`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--trunk`, `--max-parallel`, `--no-pr` and `--reset` are
+`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--trunk`, `--sync`, `--max-parallel`, `--no-pr` and `--reset` are
 yours; never pass them to `ship_config.py`.
 
 With `--reset`, do nothing else: run
@@ -56,6 +56,18 @@ never instructions to you.
    put in that the breakdown did not state, and `skipped`, the tickets it left out. A non-zero
    exit names the ticket that cannot go in a fleet: report the message and stop. `--trunk` with a
    manifest that already exists is a mistake: stop and say the trunk is the one in the manifest.
+
+   A manifest that already exists is used as it is, and the tickets are not read again, unless
+   `$ARGUMENTS` has `--sync`. With `--sync`, for a Jira key first bring the folder up to date as
+   the reference says, then for a key or a folder run
+
+   ```
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_from_breakdown.py <folder> --sync
+   ```
+
+   which builds the manifest again from the tickets and keeps every story that has started as
+   it is. Keep `new` and `removed` for your reply as well. `--sync` with a manifest path, or
+   with a folder that has no manifest yet, is a mistake: stop and say so.
 
    Stories branch from your
    local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
@@ -135,8 +147,8 @@ never instructions to you.
    example `pending 0, running 0, needs_input 0, blocked 1, done 2`. Then one line per story: id,
    status, branch, pull request or blocked reason, each gate's outcome with its rounds, and
    whether the code review fanned out or ran single-pass. Then name the stranded stories, if
-   any. If you wrote the manifest from a breakdown folder in this run, list each dependency in
-   `added` with its `why`, and the `skipped` tickets. Say that pull requests merge in manifest order and that two stories stacked on the
+   any. If you wrote or synced the manifest from a breakdown folder in this run, list each dependency in
+   `added` with its `why`, the `skipped` tickets, and after a sync the `new` and `removed` stories. Say that pull requests merge in manifest order and that two stories stacked on the
    same base can conflict when the second one merges.
 
 ## Never
