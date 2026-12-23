@@ -92,22 +92,24 @@ Every setting has one name. Its flag, environment variable and plugin option are
 
 | Setting | Flag | Environment | Plugin option | Default |
 |---|---|---|---|---|
-| Review rounds per gate | `--max-review-rounds` | `SPICY_MAX_REVIEW_ROUNDS` | `maxReviewRounds` | 3 |
+| Plan review rounds | `--plan-max-review-rounds` | `SPICY_PLAN_MAX_REVIEW_ROUNDS` | `planMaxReviewRounds` | 1 |
+| Code review rounds | `--code-max-review-rounds` | `SPICY_CODE_MAX_REVIEW_ROUNDS` | `codeMaxReviewRounds` | 3 |
 | Severity that forces another round | `--min-severity` | `SPICY_MIN_SEVERITY` | `minSeverity` | `High` |
 | Severity that gets fixed | `--fix-floor` | `SPICY_FIX_FLOOR` | `fixFloor` | `Medium` |
 | Open questions: `auto` or `raise` | `--question-mode` | `SPICY_QUESTION_MODE` | `questionMode` | `auto` |
 | Questions always asked | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
 | Stories a fleet runs at once | `--max-parallel` | `SPICY_MAX_PARALLEL` | `maxParallel` | 2 |
 
-The three review settings also take a `plan-` or `code-` prefix as a flag or variable, for one gate: `--plan-max-review-rounds=2`, `SPICY_CODE_MIN_SEVERITY`. Flags such as `--no-pr`, `--retry`, `--reset`, `--sync`, `--trunk` and `--resume` say what one run does and are not settings.
+The plan is reviewed once by default: its findings go to the fixer and the fixed plan is not reviewed again, unless you raise the plan rounds. As a flag or variable only, `--max-review-rounds` sets both gates, and the two severity settings take a `plan-` or `code-` prefix for one gate: `--plan-min-severity=Medium`, `SPICY_CODE_FIX_FLOOR`. Flags such as `--no-pr`, `--retry`, `--reset`, `--sync`, `--trunk` and `--resume` say what one run does and are not settings.
 
 Sources, highest precedence first: skill arguments, environment, the project file `.claude/spicyclaude.json`, plugin options (`/plugin configure spicy-ship@spicyclaude`; they reach a skill only when the plugin is installed from a marketplace, never from a `--plugin-dir` load), built-in defaults. The project file:
 
 ```json
 {
   "review": {
-    "default": {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"},
-    "plan": {"max_rounds": 2}
+    "default": {"min_severity": "High", "fix_floor": "Medium"},
+    "plan": {"max_rounds": 1},
+    "code": {"max_rounds": 3}
   },
   "questions": {"mode": "auto", "escalate": ["irreversible"]},
   "fleet": {"max_parallel": 2}

@@ -1,7 +1,7 @@
 ---
 name: ship-fleet
 description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Takes the manifest, the folder design-breakdown wrote, or a Jira epic key. Use when the user says ship this epic, ship these stories, or run the fleet.
-argument-hint: "<fleet-manifest.json | breakdown-folder | JIRA-EPIC-KEY> [--trunk=<branch>] [--sync] [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--no-pr] [--retry] [--reset]"
+argument-hint: "<fleet-manifest.json | breakdown-folder | JIRA-EPIC-KEY> [--trunk=<branch>] [--sync] [--max-parallel=N] [--plan-max-review-rounds=N] [--code-max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--no-pr] [--retry] [--reset]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
@@ -17,7 +17,8 @@ holds one line per story.
 
 !`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ship_config.py`
 
-Plugin options as configured: `maxReviewRounds=${user_config.maxReviewRounds}`,
+Plugin options as configured: `planMaxReviewRounds=${user_config.planMaxReviewRounds}`,
+`codeMaxReviewRounds=${user_config.codeMaxReviewRounds}`,
 `minSeverity=${user_config.minSeverity}`, `fixFloor=${user_config.fixFloor}`,
 `questionMode=${user_config.questionMode}`, `escalate=${user_config.escalate}`,
 `maxParallel=${user_config.maxParallel}`.

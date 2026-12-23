@@ -19,7 +19,7 @@ only consumes its output.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `max_rounds` | 3 | Reviewer rounds before `EXHAUSTED` |
+| `max_rounds` | 1 for the plan, 3 for the code | Reviewer rounds before `EXHAUSTED` |
 | `min_severity` | `High` | Lowest severity that forces another round |
 | `fix_floor` | `Medium` | Lowest severity the fixer is handed; never causes a re-review on its own |
 
@@ -102,7 +102,7 @@ change them.
 | Outcome | What the orchestrator does |
 |---|---|
 | `PASS` | proceed; the decision's `advisory` findings, the fixable ones that do not block, stay unfixed unless the orchestrator hands them to the fixer once, as `ship-pipeline` does for a plan |
-| `EXHAUSTED`, no `Critical` | proceed; the blocking findings stay unresolved |
+| `EXHAUSTED`, no `Critical` | proceed; the blocking findings stay unresolved, unless the orchestrator hands them to the fixer once without a re-review, as `ship-pipeline` does for a plan |
 | `EXHAUSTED`, `critical: true` | mark the story blocked; never open the PR |
 | `STALLED` | mark the story blocked |
 

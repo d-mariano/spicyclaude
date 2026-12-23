@@ -12,10 +12,17 @@
     "spicy-review"
   ],
   "userConfig": {
-    "maxReviewRounds": {
+    "planMaxReviewRounds": {
       "type": "number",
-      "title": "Max review rounds",
-      "description": "Reviewer and fixer rounds per gate before the loop reports EXHAUSTED. Flag: --max-review-rounds.",
+      "title": "Max plan review rounds",
+      "description": "Reviewer and fixer rounds on the implementation plan before the loop reports EXHAUSTED. Flag: --plan-max-review-rounds.",
+      "default": 1,
+      "min": 1
+    },
+    "codeMaxReviewRounds": {
+      "type": "number",
+      "title": "Max code review rounds",
+      "description": "Reviewer and fixer rounds on the code before the loop reports EXHAUSTED. Flag: --code-max-review-rounds.",
       "default": 3,
       "min": 1
     },

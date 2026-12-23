@@ -8,10 +8,12 @@ project file .claude/spicyclaude.json at the project root, plugin userConfig
 values passed as --plugin-config KEY=VALUE, built-in defaults. An empty value
 in any source means unset. Invalid input exits non-zero.
 
-Every setting has one name, such as max-review-rounds, and its flag
-(--max-review-rounds), environment variable (SPICY_MAX_REVIEW_ROUNDS) and
-plugin option (maxReviewRounds) are that name respelled. The review settings
-also take a plan- or code- prefix as a flag or variable, for one gate only.
+Every setting has one name, such as code-max-review-rounds, and its flag
+(--code-max-review-rounds), environment variable (SPICY_CODE_MAX_REVIEW_ROUNDS)
+and plugin option (codeMaxReviewRounds) are that name respelled. The plan and
+code gates have their own round limits. As a flag or variable only,
+max-review-rounds sets both, and min-severity and fix-floor take a plan- or
+code- prefix for one gate.
 """
 
 import copy
@@ -33,35 +35,43 @@ GATE_FLAGS = "--gate-flags"
 FROM = "--from"
 
 DEFAULTS = {
-    "review": {"default": {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"}},
+    "review": {
+        "default": {"min_severity": "High", "fix_floor": "Medium"},
+        "plan": {"max_rounds": 1},
+        "code": {"max_rounds": 3},
+    },
     "questions": {"mode": "auto", "escalate": ["irreversible"]},
     "fleet": {"max_parallel": 2},
 }
 
 SETTINGS = {
-    "max-review-rounds": ("review", "default", "max_rounds"),
+    "plan-max-review-rounds": ("review", "plan", "max_rounds"),
+    "code-max-review-rounds": ("review", "code", "max_rounds"),
     "min-severity": ("review", "default", "min_severity"),
     "fix-floor": ("review", "default", "fix_floor"),
     "question-mode": ("questions", "mode"),
     "escalate": ("questions", "escalate"),
     "max-parallel": ("fleet", "max_parallel"),
 }
-REVIEWER_SETTINGS = {
-    f"{reviewer}-{name}": ("review", reviewer, key)
-    for reviewer in REVIEWERS
-    for name, (_, _, key) in list(SETTINGS.items())[:3]
+OVERRIDES = {
+    "max-review-rounds": ("review", "default", "max_rounds"),
+    **{
+        f"{reviewer}-{name}": ("review", reviewer, name.replace("-", "_"))
+        for reviewer in REVIEWERS
+        for name in ("min-severity", "fix-floor")
+    },
 }
 
 
 def option_name(setting):
-    """Return a setting's plugin option name: max-review-rounds is maxReviewRounds."""
+    """Return a setting's plugin option name: code-max-review-rounds is codeMaxReviewRounds."""
     head, *rest = setting.split("-")
     return head + "".join(word.capitalize() for word in rest)
 
 
-ARG_PATHS = {f"--{name}": path for name, path in (SETTINGS | REVIEWER_SETTINGS).items()}
+ARG_PATHS = {f"--{name}": path for name, path in (SETTINGS | OVERRIDES).items()}
 ENV_PATHS = {
-    "SPICY_" + name.upper().replace("-", "_"): path for name, path in (SETTINGS | REVIEWER_SETTINGS).items()
+    "SPICY_" + name.upper().replace("-", "_"): path for name, path in (SETTINGS | OVERRIDES).items()
 }
 PLUGIN_CONFIG_PATHS = {option_name(name): path for name, path in SETTINGS.items()}
 
@@ -252,7 +262,7 @@ def _finalize(layers):
             section.update(sections.get("default", {}))
             section.update(sections.get(reviewer, {}))
         _check_floors(section, f"review.{reviewer}")
-        review[reviewer] = section
+        review[reviewer] = {key: section[key] for key in REVIEW_KEYS}
     questions, fleet = {}, {}
     for layer in layers:
         questions.update(layer.get("questions", {}))

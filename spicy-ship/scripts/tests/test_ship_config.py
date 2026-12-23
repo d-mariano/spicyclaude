@@ -55,14 +55,14 @@ def failing(fn, *args, **kwargs):
 class DefaultsTest(unittest.TestCase):
     def test_defaults_when_nothing_set(self):
         cfg = resolve()
-        self.assertEqual(cfg["review"]["plan"], {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"})
-        self.assertEqual(cfg["review"]["code"], cfg["review"]["plan"])
+        self.assertEqual(cfg["review"]["plan"], {"max_rounds": 1, "min_severity": "High", "fix_floor": "Medium"})
+        self.assertEqual(cfg["review"]["code"], {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"})
         self.assertEqual(cfg["questions"], {"mode": "auto", "escalate": ["irreversible"]})
 
 
 class PrecedenceTest(unittest.TestCase):
     def test_project_file_beats_plugin_config(self):
-        cfg = resolve_project({"review": {"default": {"max_rounds": 5}}}, ["--plugin-config", "maxReviewRounds=2"])
+        cfg = resolve_project({"review": {"default": {"max_rounds": 5}}}, ["--plugin-config", "codeMaxReviewRounds=2"])
         self.assertEqual(cfg["review"]["code"]["max_rounds"], 5)
 
     def test_env_beats_project_file(self):
@@ -79,8 +79,8 @@ class PrecedenceTest(unittest.TestCase):
         self.assertEqual(cfg["questions"]["mode"], "raise")
 
     def test_empty_plugin_config_value_is_unset(self):
-        cfg = resolve(["--plugin-config", "maxReviewRounds="])
-        self.assertEqual(cfg["review"]["plan"]["max_rounds"], 3)
+        cfg = resolve(["--plugin-config", "codeMaxReviewRounds="])
+        self.assertEqual(cfg["review"]["code"]["max_rounds"], 3)
 
 
 class CrossSourcePrecedenceTest(unittest.TestCase):
@@ -94,7 +94,7 @@ class CrossSourcePrecedenceTest(unittest.TestCase):
         self.assertEqual(cfg["review"]["code"]["min_severity"], "Critical")
 
     def test_project_reviewer_value_beats_plugin_default(self):
-        cfg = resolve_project({"review": {"plan": {"max_rounds": 1}}}, argv=["--plugin-config", "maxReviewRounds=4"])
+        cfg = resolve_project({"review": {"plan": {"max_rounds": 1}}}, argv=["--plugin-config", "codeMaxReviewRounds=4"])
         self.assertEqual(cfg["review"]["plan"]["max_rounds"], 1)
         self.assertEqual(cfg["review"]["code"]["max_rounds"], 4)
 
@@ -213,12 +213,12 @@ class EmptyValueTest(unittest.TestCase):
 
     def test_empty_env_value_is_unset(self):
         cfg = resolve(env={"SPICY_MIN_SEVERITY": "", "SPICY_MAX_REVIEW_ROUNDS": "", "SPICY_ESCALATE": ""})
-        self.assertEqual(cfg["review"]["plan"], {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"})
+        self.assertEqual(cfg["review"]["plan"], {"max_rounds": 1, "min_severity": "High", "fix_floor": "Medium"})
         self.assertEqual(cfg["questions"]["escalate"], ["irreversible"])
 
     def test_empty_project_value_is_unset(self):
         cfg = resolve_project({"review": {"default": {"min_severity": "", "max_rounds": ""}}, "questions": {"mode": "", "escalate": ""}})
-        self.assertEqual(cfg["review"]["plan"], {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"})
+        self.assertEqual(cfg["review"]["plan"], {"max_rounds": 1, "min_severity": "High", "fix_floor": "Medium"})
         self.assertEqual(cfg["questions"], {"mode": "auto", "escalate": ["irreversible"]})
 
     def test_explicit_empty_escalate_list_in_project_file_clears_guard(self):
@@ -305,10 +305,15 @@ class SettingNamesTest(unittest.TestCase):
     MANIFEST = Path(__file__).resolve().parents[2] / ".claude-plugin" / "plugin.json"
 
     def test_each_source_respells_the_setting_name(self):
-        path = ("review", "default", "max_rounds")
-        self.assertEqual(ship_config.ARG_PATHS["--max-review-rounds"], path)
-        self.assertEqual(ship_config.ENV_PATHS["SPICY_MAX_REVIEW_ROUNDS"], path)
-        self.assertEqual(ship_config.PLUGIN_CONFIG_PATHS["maxReviewRounds"], path)
+        path = ("review", "code", "max_rounds")
+        self.assertEqual(ship_config.ARG_PATHS["--code-max-review-rounds"], path)
+        self.assertEqual(ship_config.ENV_PATHS["SPICY_CODE_MAX_REVIEW_ROUNDS"], path)
+        self.assertEqual(ship_config.PLUGIN_CONFIG_PATHS["codeMaxReviewRounds"], path)
+
+    def test_max_review_rounds_sets_both_gates_and_is_no_plugin_option(self):
+        review = resolve(["--max-review-rounds=4"])["review"]
+        self.assertEqual((review["plan"]["max_rounds"], review["code"]["max_rounds"]), (4, 4))
+        self.assertIn("unknown plugin option", failing(resolve, ["--plugin-config", "maxReviewRounds=4"]))
 
     def test_review_settings_take_a_reviewer_prefix(self):
         self.assertEqual(resolve(["--code-fix-floor=Low"])["review"]["code"]["fix_floor"], "Low")
@@ -336,10 +341,10 @@ class SettingNamesTest(unittest.TestCase):
 
 
 class GateFlagsTest(unittest.TestCase):
-    DEFAULT_LINE = "--max-rounds 3 --min-severity High --fix-floor Medium"
+    DEFAULT_LINE = "--max-rounds 1 --min-severity High --fix-floor Medium"
     EXPECTED_DEFAULTS = {
         "review": {
-            "plan": {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"},
+            "plan": {"max_rounds": 1, "min_severity": "High", "fix_floor": "Medium"},
             "code": {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"},
         },
         "questions": {"mode": "auto", "escalate": ["irreversible"]},
@@ -363,13 +368,13 @@ class GateFlagsTest(unittest.TestCase):
         self.assertEqual(run_main(["--gate-flags=code"], env={"SPICY_CODE_MIN_SEVERITY": "Critical"}), (0, line, ""))
 
     def test_project_file_applies(self):
-        line = "--max-rounds 1 --min-severity High --fix-floor Medium\n"
-        project = {"review": {"plan": {"max_rounds": 1}}}
+        line = "--max-rounds 2 --min-severity High --fix-floor Medium\n"
+        project = {"review": {"plan": {"max_rounds": 2}}}
         self.assertEqual(run_main(["--gate-flags=plan"], project=project), (0, line, ""))
 
     def test_plugin_config_applies(self):
         line = "--max-rounds 4 --min-severity High --fix-floor Medium\n"
-        argv = ["--plugin-config", "maxReviewRounds=4", "--gate-flags=plan"]
+        argv = ["--plugin-config", "planMaxReviewRounds=4", "--gate-flags=plan"]
         self.assertEqual(run_main(argv), (0, line, ""))
 
     def test_unknown_reviewer_fails_loud(self):
