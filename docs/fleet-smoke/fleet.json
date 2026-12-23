@@ -1,8 +1,8 @@
 {
   "trunk": "main",
   "stories": [
-    {"id": "S1", "story": "stories/s1-greeting.md", "depends_on": [], "status": "pending"},
-    {"id": "S2", "story": "stories/s2-farewell.md", "depends_on": [], "status": "pending"},
+    {"id": "S1", "story": "stories/s1-greeting.md", "depends_on": [], "status": "blocked", "branch": "ship/001-greeting-function", "context": "001-greeting-function", "worktree": "/home/user/spicyclaude/.claude/worktrees/agent-a5dd2db4a27144dad", "blocked_reason": "FAILED at explore: the story-runner has no Agent tool to spawn phase agents. Plan gate not run (0 rounds), code gate not run (0 rounds), no code written, tests not run."},
+    {"id": "S2", "story": "stories/s2-farewell.md", "depends_on": [], "status": "blocked", "branch": "ship/002-farewell-function", "context": "002-farewell-function", "worktree": "/home/user/spicyclaude/.claude/worktrees/agent-ad62f00f455cc90b0", "blocked_reason": "FAILED at explore: the story-runner has no Agent tool to spawn phase agents. Plan gate not run (0 rounds), code gate not run (0 rounds), no code written, tests not run."},
     {"id": "S3", "story": "stories/s3-blank-name.md", "depends_on": ["S1"], "status": "pending"}
   ]
 }
