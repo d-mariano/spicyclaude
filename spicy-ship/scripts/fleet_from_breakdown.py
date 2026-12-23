@@ -17,7 +17,10 @@ With --sync the folder already has a fleet.json and the tickets have changed
 since it was written. The manifest is built again from the tickets, and what the
 fleet has done is kept: a story that has started stays exactly as it is, a
 pending story takes its ticket's dependencies afresh, a new ticket becomes a
-pending story, and a pending story whose ticket is gone is dropped.
+pending story, and a pending story whose ticket is gone is dropped. Started
+stories on separate branches cannot be chained any more. A ticket that only
+coordinates with them is not made to wait and is reported as a conflict; one
+that blocks on them is an error until their pull requests are merged.
 """
 
 import argparse
@@ -44,9 +47,10 @@ def build(folder, trunk=None, *, sync=False):
 
     Without sync the folder must have no manifest and trunk is required. With sync it must have
     one, whose trunk and started stories are kept. stories counts the fleet's stories, added
-    lists each dependency the breakdown did not state as {"story", "depends_on", "why"}, skipped
-    lists the tickets left out by type, and new and removed list the ids a sync brought in and
-    dropped.
+    lists each dependency the breakdown did not state as {"story", "depends_on", "why"}, conflicts
+    lists tickets that touch the same code and could not be put in sequence as {"story", "with"},
+    skipped lists the tickets left out by type, and new and removed list the ids a sync brought in
+    and dropped.
     """
     folder = Path(folder)
     target = folder / MANIFEST
@@ -59,7 +63,14 @@ def build(folder, trunk=None, *, sync=False):
         raise BreakdownError(f"{folder}: no story, task or bug tickets with frontmatter")
     deps = _stated(tickets, skipped, started)
     order = _order(deps, started)
-    added = _serialise(tickets, deps, order, started) + _stack(deps, order, started)
+    stuck = _unstackable(deps, started)
+    if stuck:
+        raise BreakdownError(
+            f"{tickets[stuck[0]]['file']}: builds on {stuck[1]!r} and {stuck[2]!r}, which already started on "
+            "separate branches; merge their pull requests, mark both stories merged in the manifest and sync again"
+        )
+    added, conflicts = _serialise(tickets, deps, order, started)
+    added += _stack(deps, order, started)
     stories = [
         started.get(sid)
         or {"id": sid, "story": tickets[sid]["file"], "depends_on": deps[sid], "status": "pending"}
@@ -76,6 +87,7 @@ def build(folder, trunk=None, *, sync=False):
         "manifest": str(target),
         "stories": len(stories),
         "added": added,
+        "conflicts": conflicts,
         "skipped": skipped,
         "new": [sid for sid in order if sync and sid not in before],
         "removed": sorted(before.difference(order)),
@@ -188,15 +200,39 @@ def _link(later, earlier, why, deps, started):
     return [{"story": later, "depends_on": earlier, "why": why}]
 
 
+def _unstackable(deps, started):
+    """Return a pending story and two started ones it builds on that share no branch, or None."""
+    for sid in deps:
+        if sid in started:
+            continue
+        bases = sorted(_ancestors(sid, deps).intersection(started))
+        if all(started[base].get("merged") for base in bases):
+            continue
+        if any(_ancestors(base, deps).issuperset(set(bases) - {base}) for base in bases):
+            continue
+        for number, one in enumerate(bases):
+            for other in bases[number + 1 :]:
+                if one not in _ancestors(other, deps) and other not in _ancestors(one, deps):
+                    return sid, one, other
+    return None
+
+
 def _serialise(tickets, deps, order, started):
-    added = []
+    added, conflicts = [], []
     for sid in order:
         for other in tickets.get(sid, {}).get("coordinates_with", ()):
             if other not in deps:
                 continue
             earlier, later = sorted((sid, other), key=order.index)
-            added += _link(later, earlier, "they touch the same code", deps, started)
-    return added
+            if later in started or started.get(earlier, {}).get("merged"):
+                continue
+            link = _link(later, earlier, "they touch the same code", deps, started)
+            if link and _unstackable(deps, started):
+                deps[later].remove(earlier)
+                conflicts.append({"story": later, "with": earlier})
+            else:
+                added += link
+    return added, conflicts
 
 
 def _stack(deps, order, started):

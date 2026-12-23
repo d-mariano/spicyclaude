@@ -72,6 +72,12 @@
       "description": "Stories a fleet runs at once. Flag: --max-parallel.",
       "default": 2,
       "min": 1
+    },
+    "testCommand": {
+      "type": "string",
+      "title": "Test command",
+      "description": "One plain command that runs the tests, for stories that name none, such as breakdown and Jira tickets. Flag: --test-command.",
+      "default": ""
     }
   }
 }

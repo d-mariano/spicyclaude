@@ -24,6 +24,7 @@ first four fields; `ship-fleet` fills in the rest as stories run, in place.
 | `context` | `ship-fleet` | the name of the story's context folder, which lives in its worktree and is saved in git as `refs/ship-context/<name>`, locally and on the remote, until its pull request is open |
 | `worktree` | `ship-fleet` | where its runner worked; removed once its pull request is open |
 | `pr` | `ship-fleet` | the pull request, once opened |
+| `merged` | `ship-fleet` | `true` once that pull request is merged; stories behind it then start from the trunk, and its branch may be deleted |
 | `blocked_reason` | `ship-fleet` | why a blocked story stopped |
 
 Here S1 and S3 start together on `main`, and S2 starts on S1's branch once S1 is done.
@@ -33,4 +34,4 @@ naming the story:
 
 - List a story after every story it depends on.
 - A story stacks on one branch. If it depends on several stories, one of them must depend on all
-  the others, directly or through a chain.
+  the others, directly or through a chain, unless all of them are `merged`.

@@ -16,14 +16,14 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 /spicy-ship:ship-it "Add refresh-token rotation; AC-1 ..., AC-2 ..." --question-mode=raise
 /spicy-ship:ship-it --resume /context/012-auth-refresh
 /spicy-ship:ship-fleet path/to/fleet.json --max-parallel=3
-/spicy-ship:ship-fleet breakdown/
+/spicy-ship:ship-fleet breakdown/ --test-command="npm test"
 /spicy-ship:ship-fleet AGAI-595
 /spicy-ship:ship-fleet AGAI-595 --sync
 ```
 
 `ship-it` runs in the main session, delegates every phase to an agent, asks you only what the question policy lets through, and ends with a pull request or a named reason it stopped. Artifacts live in `/context/[nnn]-{slug}/`; `ship-state.json` there is the resume point.
 
-`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces or from a [Jira epic](skills/ship-fleet/references/jira-epic.md) read through the Atlassian MCP server, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story whose runner was cut off resumes by itself; one that ended `blocked` is tried again only with `--retry`. A resume does not read the tickets again; `--sync` does, taking in new and changed tickets while keeping every story that has started. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
+`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces or from a [Jira epic](skills/ship-fleet/references/jira-epic.md) read through the Atlassian MCP server, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story whose runner was cut off resumes by itself; one that ended `blocked` is tried again only with `--retry`, which also gives the review gate it stopped at a new budget of rounds. Tickets name no test command, so a fleet made from them needs `--test-command` or the setting behind it, and does not start without one. A resume does not read the tickets again; `--sync` does, taking in new and changed tickets while keeping every story that has started. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
 
 ## Skills
 
@@ -55,8 +55,8 @@ Standard library only, so they run wherever Claude Code runs.
 - `scripts/ship_config.py` resolves configuration and prints JSON. With `--gate-flags=plan|code` it prints that reviewer's `review_gate.py` flags on one line instead, and with `--from=<ship-config.json>` it renders them from a story's frozen config rather than resolving again.
 - `scripts/review_gate.py` validates a round's findings and prints the loop decision. After round 1 it needs `--prior` (the previous round's findings) and `--fixes` (the fixer's resolutions for that round).
 - `scripts/conduct_guard.py` is a `PreToolUse` hook, wired in `hooks/hooks.json`. It refuses a Bash call from any `spicy-ship` agent that is not one plain command, so a broken conduct rule fails at once instead of prompting.
-- `scripts/context_store.py` is a `PostToolUse` hook. It saves a fleet story's context folder to `refs/ship-context/<name>` whenever a file in it is written, and `restore <name>` writes it back, so a story resumes from its last phase after its worktree is lost. Where the repository has an `origin` remote it also pushes that ref and the story's `ship/*` branch each time the story's state or progress file is written, and `restore` fetches a context the clone has never seen, so a fleet resumes on another machine or in a new web session.
-- `scripts/fleet_reset.py` puts a fleet back at its start, which `ship-fleet --reset` runs: it removes the worktrees and saved contexts of the manifest's stories, sets every story to pending and deletes the fleet's `ship-config.json`. It deletes the saved contexts on the remote too. It never deletes a branch, local or pushed, and lists both.
+- `scripts/context_store.py` is a `PostToolUse` hook. It saves a fleet story's context folder to `refs/ship-context/<name>` whenever a file in it is written, and `restore <name>` writes it back, so a story resumes from its last phase after its worktree is lost. Where the repository has an `origin` remote it also pushes that ref and the story's `ship/*` branch each time the story's state or progress file is written, and `restore` takes newer progress from there first, so a fleet resumes on another machine or in a new web session.
+- `scripts/fleet_reset.py` puts a fleet back at its start, which `ship-fleet --reset` runs: it removes the worktrees and saved contexts of the manifest's stories, sets every story to pending and deletes the fleet's `ship-config.json`. It deletes the saved contexts on the remote too, last, and reports what the remote refused. It never deletes a branch, local or pushed, and lists both.
 - `scripts/fleet_from_breakdown.py` writes a fleet manifest from a `design-breakdown` folder. A ticket's `blocks_on` becomes its dependencies; tickets that `coordinates_with` each other, and unrelated tickets a later one builds on, are put in sequence, and each added dependency is printed. With `--sync` it rebuilds an existing manifest from the tickets and keeps the stories that have started.
 - `scripts/fleet_plan.py` validates a fleet manifest, a list of stories with their dependencies, and prints which stories start now, the branch each stacks on, and how many stories are in each status. Stories that do not depend on each other start together, up to `--max-parallel`.
 
@@ -71,10 +71,10 @@ python3 -m unittest discover -s spicy-ship/scripts/tests -t spicy-ship/scripts
 Phase agents follow the [conduct rules](skills/ship-pipeline/references/agent-conduct.md) for the shell and the file tools. They also load the craft skills by name, and the explorer and planner fetch from the web. Pre-approve that surface and nothing stalls on a prompt:
 
 ```json
-{"permissions": {"allow": ["Bash(git *)", "Bash(python3 *)", "Bash(gh pr create *)", "Edit", "Write", "Skill", "WebSearch", "WebFetch"]}}
+{"permissions": {"allow": ["Bash(git *)", "Bash(python3 *)", "Bash(gh pr create *)", "Bash(gh api repos/{owner}/{repo}/pulls/*)", "Edit", "Write", "Skill", "WebSearch", "WebFetch"]}}
 ```
 
-Add the project's own test runner if it is not `python3`; the conduct file lists what stops matching these rules. `Bash(gh pr create *)` is for the pull request step; leave it out if you always pass `--no-pr`.
+Add the project's own test runner if it is not `python3`; the conduct file lists what stops matching these rules. `Bash(gh pr create *)` is for the pull request step; the `gh api` rule lets a resumed fleet see which pull requests were merged. Leave both out if you always pass `--no-pr`.
 
 Know what you are approving: `Bash(python3 *)` admits `python3 -c` and `Bash(git *)` admits `git -c core.fsmonitor=<cmd>`, so together they are an unrestricted shell for any agent that holds them. The agents treat everything they read as data rather than instructions, and the explorer and planner fetch from the web, so that guard is doing real work. Run unattended only on repositories and stories you trust.
 
@@ -99,6 +99,7 @@ Every setting has one name. Its flag, environment variable and plugin option are
 | Open questions: `auto` or `raise` | `--question-mode` | `SPICY_QUESTION_MODE` | `questionMode` | `auto` |
 | Questions always asked | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
 | Stories a fleet runs at once | `--max-parallel` | `SPICY_MAX_PARALLEL` | `maxParallel` | 2 |
+| Test command for stories that name none | `--test-command` | `SPICY_TEST_COMMAND` | `testCommand` | none |
 
 The plan is reviewed once by default: its findings go to the fixer and the fixed plan is not reviewed again, unless you raise the plan rounds. As a flag or variable only, `--max-review-rounds` sets both gates, and the two severity settings take a `plan-` or `code-` prefix for one gate: `--plan-min-severity=Medium`, `SPICY_CODE_FIX_FLOOR`. Flags such as `--no-pr`, `--retry`, `--reset`, `--sync`, `--trunk` and `--resume` say what one run does and are not settings.
 
@@ -112,7 +113,8 @@ Sources, highest precedence first: skill arguments, environment, the project fil
     "code": {"max_rounds": 3}
   },
   "questions": {"mode": "auto", "escalate": ["irreversible"]},
-  "fleet": {"max_parallel": 2}
+  "fleet": {"max_parallel": 2},
+  "tests": {"command": "npm test"}
 }
 ```
 

@@ -326,6 +326,12 @@ class SettingNamesTest(unittest.TestCase):
         self.assertEqual(resolve_project({"fleet": {"max_parallel": 6}})["fleet"], {"max_parallel": 6})
         self.assertIn("at least 1", failing(resolve, ["--max-parallel=0"]))
 
+    def test_test_command_is_one_plain_command(self):
+        self.assertEqual(resolve(["--test-command=npm test"])["tests"], {"command": "npm test"})
+        self.assertEqual(resolve_project({"tests": {"command": "make check"}})["tests"], {"command": "make check"})
+        self.assertIn("one plain command", failing(resolve, ["--test-command=cd app && npm test"]))
+        self.assertIn("non-empty string", failing(resolve_project, {"tests": {"command": 3}}))
+
     def test_plugin_manifest_offers_every_setting(self):
         options = json.loads(self.MANIFEST.read_text())["userConfig"]
         self.assertEqual(sorted(options), sorted(ship_config.PLUGIN_CONFIG_PATHS))
@@ -349,6 +355,7 @@ class GateFlagsTest(unittest.TestCase):
         },
         "questions": {"mode": "auto", "escalate": ["irreversible"]},
         "fleet": {"max_parallel": 2},
+        "tests": {"command": ""},
     }
 
     def test_plan_prints_one_line_of_gate_flags(self):

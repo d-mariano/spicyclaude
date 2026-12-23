@@ -18,8 +18,8 @@ Edit and Write. A hook refuses any other call. The full rules are in
 ## Inputs
 
 Absolute paths to the story file and the fleet's `ship-config.json`, which you only read, the
-name of the story's context folder, and the story's `ship/*` branch and the base branch it stacks
-on. The harness refuses writes outside your worktree, so the context folder is
+name of the story's context folder, the story's `ship/*` branch and the base branch it stacks
+on, and whether this is a retry of a blocked story. The harness refuses writes outside your worktree, so the context folder is
 `context/<name>/` under your working directory. It is untracked and never staged; the fleet reads
 it from your worktree after you return. Phase agents get absolute paths into it. A plugin hook
 saves the folder to git each time a file in it is written, so it outlives your worktree, and
@@ -33,9 +33,14 @@ the machine. That push is the hook's; you never push.
    `git checkout <branch>`. A branch that does not start with `ship/`, or a checkout git
    refuses, is `FAILED` with git's message; never work on another branch.
 2. **Context.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/context_store.py restore <name>`, which
-   writes back the folder an earlier runner of this story saved, if any. Then Glob for
-   `ship-state.json` in the context folder. If there is one, the pipeline resumes from it. If there is none the story is new: Read the story file and Write it as `story.md` in the context
-   folder, do the same for the fleet's config as `ship-config.json`, and write `ship-state.json` with `status: running`,
+   writes back the folder an earlier runner of this story saved, if any, and brings it and the
+   branch up to date with the remote. If it fails, or prints `nothing saved` with a warning that
+   origin was not reached for a branch that already existed, return `FAILED` with its message:
+   starting over would redo work that is saved elsewhere. Then Glob for
+   `ship-state.json` in the context folder. If there is one, the pipeline resumes from it, on a retry as
+   the pipeline's "Retrying a blocked story" says. If there is none the story is new: Read the story file and Write it as `story.md` in the context
+   folder, adding a `## Test command` section with the config's `tests.command` when the story names
+   no test command, and returning `FAILED` when neither does; do the same for the fleet's config as `ship-config.json`, and write `ship-state.json` with `status: running`,
    `phase: explore` and the branch.
 3. **Pipeline.** `Skill(spicy-ship:ship-pipeline)` and follow it exactly, from the phase
    `ship-state.json` names through its Finishing section. Its scripts are in

@@ -14,6 +14,16 @@ from fleet_plan import FleetError
 from fleet_reset import reset
 
 
+NOTHING_DONE = {
+    "worktrees_removed": [],
+    "context_refs_deleted": [],
+    "branches_left": [],
+    "remote_context_refs_deleted": [],
+    "remote_branches_left": [],
+    "remote_failures": [],
+}
+
+
 def git(cwd, *args):
     """Run git in cwd and return its output."""
     done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True)
@@ -66,7 +76,9 @@ class ResetTest(unittest.TestCase):
                 "worktrees_removed": [str(self.worktree)],
                 "context_refs_deleted": ["refs/ship-context/001-one"],
                 "branches_left": ["ship/001-one", "ship/002-two"],
+                "remote_context_refs_deleted": [],
                 "remote_branches_left": [],
+                "remote_failures": [],
             },
         )
         self.assertFalse(self.worktree.exists())
@@ -79,11 +91,36 @@ class ResetTest(unittest.TestCase):
         git(self.repo, "remote", "add", "origin", str(origin))
         git(self.repo, "push", "-q", "origin", "refs/ship-context/001-one", "ship/001-one")
         result = reset(self.manifest, self.repo)
-        self.assertEqual(
-            result["context_refs_deleted"], ["refs/ship-context/001-one", "origin refs/ship-context/001-one"]
-        )
+        self.assertEqual(result["context_refs_deleted"], ["refs/ship-context/001-one"])
+        self.assertEqual(result["remote_context_refs_deleted"], ["refs/ship-context/001-one"])
         self.assertEqual(result["remote_branches_left"], ["ship/001-one"])
         self.assertEqual(git(origin, "for-each-ref", "--format=%(refname)"), "refs/heads/ship/001-one")
+
+    def assert_reset_here(self):
+        """Assert the local half of the reset is complete."""
+        self.assertFalse(self.worktree.exists())
+        self.assertEqual({entry["status"] for entry in json.loads(self.manifest.read_text())["stories"]}, {"pending"})
+        self.assertFalse((self.fleet / "ship-config.json").exists())
+
+    def test_an_unreachable_origin_is_reported_and_the_reset_stands(self):
+        git(self.repo, "remote", "add", "origin", str(self.repo.parent / "missing.git"))
+        result = reset(self.manifest, self.repo)
+        self.assertIn("git ls-remote failed", result["remote_failures"][0])
+        self.assert_reset_here()
+
+    def test_a_refused_delete_is_reported_and_the_reset_stands(self):
+        origin = self.repo.parent / "origin.git"
+        git(self.repo.parent, "init", "-q", "--bare", str(origin))
+        git(self.repo, "remote", "add", "origin", str(origin))
+        git(self.repo, "push", "-q", "origin", "refs/ship-context/001-one")
+        refuse = origin / "hooks" / "pre-receive"
+        refuse.parent.mkdir(exist_ok=True)
+        refuse.write_text("#!/bin/sh\nexit 1\n")
+        refuse.chmod(0o755)
+        result = reset(self.manifest, self.repo)
+        self.assertEqual(result["remote_context_refs_deleted"], [])
+        self.assertTrue(result["remote_failures"][0].startswith("refs/ship-context/001-one: git push failed"))
+        self.assert_reset_here()
 
     def test_reset_deletes_only_the_harness_branch_of_a_removed_worktree(self):
         reset(self.manifest, self.repo)
@@ -116,13 +153,13 @@ class ResetTest(unittest.TestCase):
     def test_a_fleet_that_never_started_only_loses_its_config(self):
         self.write(story("S1"), story("S2"))
         result = reset(self.manifest, self.repo)
-        self.assertEqual(result, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": [], "remote_branches_left": []})
+        self.assertEqual(result, NOTHING_DONE)
         self.assertTrue(self.worktree.exists())
 
     def test_reset_twice_is_harmless(self):
         reset(self.manifest, self.repo)
         again = reset(self.manifest, self.repo)
-        self.assertEqual(again, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": [], "remote_branches_left": []})
+        self.assertEqual(again, NOTHING_DONE)
 
     def test_a_manifest_with_contradicting_statuses_is_reset(self):
         self.write(

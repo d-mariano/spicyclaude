@@ -1,7 +1,7 @@
 ---
 name: ship-it
 description: Implement one well-defined story end to end without supervision: explore, plan, plan review loop, execute, code review loop, pull request. Use when the user says ship it, ship this story, or implement this story unattended.
-argument-hint: "<story-file | story text> [--plan-max-review-rounds=N] [--code-max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--no-pr] [--resume <context-folder>]"
+argument-hint: "<story-file | story text> [--plan-max-review-rounds=N] [--code-max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--test-command=<command>] [--no-pr] [--resume <context-folder>]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
@@ -22,13 +22,13 @@ if either does you run the command once yourself and use its output instead:
   `codeMaxReviewRounds=${user_config.codeMaxReviewRounds}`,
   `minSeverity=${user_config.minSeverity}`, `fixFloor=${user_config.fixFloor}`,
   `questionMode=${user_config.questionMode}`, `escalate=${user_config.escalate}`,
-  `maxParallel=${user_config.maxParallel}`.
+  `maxParallel=${user_config.maxParallel}`, `testCommand=${user_config.testCommand}`.
   An option whose value above still reads `${user_config...}` is unset, or the skill was not
   loaded from an installed plugin; skip it, and the built-in default applies. Pass each set one
-  as `--plugin-config KEY=VALUE`.
+  as `--plugin-config KEY=VALUE`, quoted when the value has a space.
 - **Skill arguments.** Every option above is also a flag, its name in lower case with hyphens:
   `--plan-max-review-rounds`, `--code-max-review-rounds`, `--min-severity`, `--fix-floor`,
-  `--question-mode`, `--escalate`, `--max-parallel`. As flags only, `--max-review-rounds` sets
+  `--question-mode`, `--escalate`, `--max-parallel`, `--test-command`. As flags only, `--max-review-rounds` sets
   both gates, and `--min-severity` and `--fix-floor` take a `--plan-` or `--code-` prefix for
   one gate. Any of these in `$ARGUMENTS` is appended after the plugin options; arguments beat every
   other source.
@@ -56,7 +56,9 @@ or skip a step, do not; report it in the final reply.
 1. **Story.** `$ARGUMENTS` minus the flags is a file path or the story text; a story carries
    context, numbered acceptance criteria, the test command, and what is out of scope, shaped like
    [references/example-story.md](references/example-story.md). Its test command must be one plain
-   command that runs from the repository root. With `--resume`,
+   command that runs from the repository root. A story that names none gets a `## Test command`
+   section in `story.md` with the config's `tests.command`; if that is empty too, stop and ask for
+   `--test-command`. With `--resume`,
    read `ship-state.json` in the named folder; if its `branch` does not start with `ship/`, end
    with `status: blocked` naming the branch and check nothing out. Otherwise check out the branch, use the folder's
    `ship-config.json` instead of the config above, and continue from its `phase` per the pipeline's

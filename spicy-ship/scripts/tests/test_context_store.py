@@ -162,7 +162,7 @@ class RemoteTest(RepoTest):
 
     def test_only_a_ship_branch_is_pushed(self):
         save(self.first, NAME)
-        self.assertEqual(publish(self.second, NAME), ["+refs/ship-context/001-counts:refs/ship-context/001-counts"])
+        self.assertEqual(publish(self.second, NAME), ["refs/ship-context/001-counts:refs/ship-context/001-counts"])
 
     def test_restore_fetches_a_context_a_fresh_clone_never_saw(self):
         save_from_event(self.event("ship-state.json"))
@@ -175,6 +175,87 @@ class RemoteTest(RepoTest):
         clone = self.repo.parent / "clone"
         git(self.repo.parent, "clone", "-q", str(self.origin), str(clone))
         self.assertFalse(restore(clone, NAME))
+
+    def commit(self, root, message):
+        git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message)
+
+    def other_machine(self, phase):
+        """Continue the pushed story in a clone up to the given phase, push it, and return the clone."""
+        clone = self.repo.parent / "clone"
+        git(self.repo.parent, "clone", "-q", "-b", "ship/001-counts", str(self.origin), str(clone))
+        restore(clone, NAME)
+        self.commit(clone, phase)
+        self.write(clone, "ship-state.json", json.dumps({"phase": phase}))
+        save(clone, NAME)
+        publish(clone, NAME)
+        return clone
+
+    def test_restore_takes_the_newer_context_and_branch_from_origin(self):
+        save_from_event(self.event("ship-state.json"))
+        clone = self.other_machine("code-review")
+        self.assertTrue(restore(self.first, NAME))
+        self.assertEqual(self.files(self.first)["ship-state.json"], '{"phase": "code-review"}')
+        self.assertEqual(git(self.first, "rev-parse", "HEAD"), git(clone, "rev-parse", "HEAD"))
+        save_from_event(self.event("ship-state.json"))
+
+    def test_restore_keeps_local_progress_that_was_never_pushed(self):
+        save_from_event(self.event("ship-state.json"))
+        self.write(self.first, "ship-state.json", '{"phase": "execute"}')
+        save(self.first, NAME)
+        restore(self.first, NAME)
+        self.assertEqual(self.files(self.first)["ship-state.json"], '{"phase": "execute"}')
+
+    def test_old_progress_never_replaces_newer_on_origin(self):
+        save_from_event(self.event("ship-state.json"))
+        self.other_machine("code-review")
+        before = git(self.origin, "for-each-ref")
+        with self.assertRaisesRegex(context_store.StoreError, "git push failed"):
+            save_from_event(self.event("ship-state.json"))
+        self.assertEqual(git(self.origin, "for-each-ref"), before)
+
+    def test_a_rejected_branch_stops_the_context_too(self):
+        save_from_event(self.event("ship-state.json"))
+        clone = self.other_machine("execute")
+        self.commit(clone, "more")
+        git(clone, "push", "-q", "origin", "ship/001-counts")
+        git(self.first, "fetch", "-q", "origin", "+refs/ship-context/*:refs/ship-context/*")
+        before = git(self.origin, "for-each-ref")
+        with self.assertRaises(context_store.StoreError):
+            save_from_event(self.event("ship-state.json"))
+        self.assertEqual(git(self.origin, "for-each-ref"), before)
+
+    def test_restore_refuses_a_branch_that_diverged(self):
+        save_from_event(self.event("ship-state.json"))
+        self.other_machine("execute")
+        self.commit(self.first, "local")
+        with self.assertRaisesRegex(context_store.StoreError, "both have commits"):
+            restore(self.first, NAME)
+
+    def test_restore_without_reaching_origin_uses_what_is_here(self):
+        git(self.repo, "remote", "set-url", "origin", str(self.repo.parent / "missing.git"))
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertFalse(restore(self.second, NAME))
+            save(self.first, NAME)
+            self.assertTrue(restore(self.second, NAME))
+        self.assertIn("origin not reached", err.getvalue())
+
+    def test_a_push_never_prompts_runs_hooks_or_waits_forever(self):
+        hook = self.repo / ".git" / "hooks" / "pre-push"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        save(self.first, NAME)
+        real = subprocess.run
+        with mock.patch("context_store.subprocess.run", side_effect=real) as run:
+            publish(self.first, NAME)
+        options = run.call_args.kwargs
+        self.assertEqual(options["env"]["GIT_TERMINAL_PROMPT"], "0")
+        self.assertTrue(options["start_new_session"])
+        self.assertEqual(options["timeout"], context_store.REMOTE_TIMEOUT)
+        with mock.patch("context_store.subprocess.run", side_effect=subprocess.TimeoutExpired("git", 60)):
+            with self.assertRaisesRegex(context_store.StoreError, "gave no answer"):
+                context_store.remote_git(str(self.first), "push")
 
     def test_a_refused_push_raises(self):
         git(self.repo, "remote", "set-url", "origin", str(self.repo.parent / "missing.git"))

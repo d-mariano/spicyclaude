@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conduct_guard import violation  # noqa: E402
 from severities import SEVERITIES, at_least  # noqa: E402
 
 MODES = ("auto", "raise")
@@ -42,6 +43,7 @@ DEFAULTS = {
     },
     "questions": {"mode": "auto", "escalate": ["irreversible"]},
     "fleet": {"max_parallel": 2},
+    "tests": {"command": ""},
 }
 
 SETTINGS = {
@@ -52,6 +54,7 @@ SETTINGS = {
     "question-mode": ("questions", "mode"),
     "escalate": ("questions", "escalate"),
     "max-parallel": ("fleet", "max_parallel"),
+    "test-command": ("tests", "command"),
 }
 OVERRIDES = {
     "max-review-rounds": ("review", "default", "max_rounds"),
@@ -183,6 +186,9 @@ def _validate_project_shape(data, project_file):
     fleet = data.get("fleet", {})
     _require_object(fleet, project_file, "fleet")
     _parse_section(fleet, ("max_parallel",), ("fleet",), project_file)
+    tests = data.get("tests", {})
+    _require_object(tests, project_file, "tests")
+    _parse_section(tests, ("command",), ("tests",), project_file)
 
 
 def _parse_section(section, allowed, path, project_file):
@@ -227,6 +233,13 @@ def _parse(path, value, where):
             if item not in ESCALATIONS:
                 raise ConfigError(f"{where}: escalate entries must be in {ESCALATIONS} or 'none', got {item!r}")
         return items
+    if leaf == "command":
+        if not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"{where}: the test command must be a non-empty string, got {value!r}")
+        reason = violation(value)
+        if reason:
+            raise ConfigError(f"{where}: the test command must be one plain command: {reason}")
+        return value
     raise ConfigError(f"{where}: unknown config key {leaf!r}")
 
 
@@ -263,11 +276,12 @@ def _finalize(layers):
             section.update(sections.get(reviewer, {}))
         _check_floors(section, f"review.{reviewer}")
         review[reviewer] = {key: section[key] for key in REVIEW_KEYS}
-    questions, fleet = {}, {}
+    questions, fleet, tests = {}, {}, {}
     for layer in layers:
         questions.update(layer.get("questions", {}))
         fleet.update(layer.get("fleet", {}))
-    return copy.deepcopy({"review": review, "questions": questions, "fleet": fleet})
+        tests.update(layer.get("tests", {}))
+    return copy.deepcopy({"review": review, "questions": questions, "fleet": fleet, "tests": tests})
 
 
 def _pop_option(argv: list[str], name: str) -> tuple[str | None, list[str]]:

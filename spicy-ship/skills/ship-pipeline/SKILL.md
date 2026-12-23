@@ -126,6 +126,22 @@ round, unless `gates.plan` is already `PASS` or `EXHAUSTED`: that gate never rev
 the fixer run of step 5 when its final round has findings for it and no fixes file. Earlier envelopes are in `envelopes.jsonl`; read it back for anything the final reply needs,
 such as whether the code review fanned out or ran single-pass.
 
+### Retrying a blocked story
+
+A retry starts from the state the story blocked in. Set `status: running` and clear
+`blocked_reason`. If it blocked at a review gate, `gates.<phase>` is `EXHAUSTED` or `STALLED` and
+the gate has to be reopened, in this order:
+
+1. Run that round's gate once more, for its `fixable` list.
+2. In the story's `ship-config.json`, replace `review.<phase>` with the same section of the fleet's
+   `ship-config.json`, with `max_rounds` set to the round it stopped at plus the fleet's
+   `max_rounds`, so a retry gets a full budget of its own.
+3. Set `gates.<phase>` back to `null` in `ship-state.json`.
+4. Unless that round already has a fixes file, spawn the fixer with the `fixable` ids. Then run
+   the next round.
+
+This is the only change ever made to a story's frozen config.
+
 ## Finishing
 
 The story is finished when both gates ended in an outcome the `review-loop` outcomes table

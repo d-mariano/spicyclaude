@@ -164,6 +164,36 @@ class SyncTest(BreakdownTestCase):
         self.assertEqual(self.deps()["00"], ["01"])
         self.assertEqual(result["added"][0]["story"], "00")
 
+    def finish(self, *ids, **extra):
+        """Mark stories done in the manifest, each on its own branch."""
+        manifest = self.manifest()
+        for entry in manifest["stories"]:
+            if entry["id"] in ids:
+                entry.update(status="done", branch=f"ship/{entry['id']}", **extra)
+        (self.folder / "fleet.json").write_text(json.dumps(manifest))
+
+    def test_a_ticket_that_touches_two_separate_started_stories_waits_for_one(self):
+        self.finish("01", "03")
+        self.ticket("04", coordinates_with=["01", "03"])
+        result = build(self.folder, sync=True)
+        self.assertEqual(self.deps()["04"], ["01"])
+        self.assertEqual(result["conflicts"], [{"story": "04", "with": "03"}])
+
+    def test_blocking_on_two_separate_started_stories_needs_them_merged(self):
+        self.finish("01", "03")
+        self.ticket("04", blocks_on=["01", "03"])
+        with self.assertRaisesRegex(BreakdownError, "04-ticket.md: builds on '01' and '03'.*merge their pull requests"):
+            build(self.folder, sync=True)
+        self.finish("01", "03", merged=True)
+        build(self.folder, sync=True)
+        self.assertEqual(self.deps()["04"], ["01", "03"])
+
+    def test_a_ticket_is_not_chained_behind_a_merged_story_it_touches(self):
+        self.finish("01", "03", merged=True)
+        self.ticket("04", coordinates_with=["01", "03"])
+        result = build(self.folder, sync=True)
+        self.assertEqual((self.deps()["04"], result["conflicts"]), ([], []))
+
     def test_needs_a_manifest(self):
         (self.folder / "fleet.json").unlink()
         with self.assertRaisesRegex(BreakdownError, "cannot sync"):
