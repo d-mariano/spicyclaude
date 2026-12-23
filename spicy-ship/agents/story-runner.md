@@ -19,7 +19,9 @@ name of the story's context folder, and the story's `ship/*` branch and the base
 on. The harness refuses writes outside your worktree, so the context folder is
 `context/<name>/` under your working directory. It is untracked and never staged; the fleet reads
 it from your worktree after you return. Phase agents get absolute paths into it. A plugin hook
-saves the folder to git each time a file in it is written, so it outlives your worktree.
+saves the folder to git each time a file in it is written, so it outlives your worktree, and
+pushes it with your branch each time the state or progress file is written, so the story outlives
+the machine. That push is the hook's; you never push.
 
 ## Procedure
 

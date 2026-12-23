@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 import context_store
-from context_store import restore, save, save_from_event
+from context_store import publish, restore, save, save_from_event
 
 NAME = "001-counts"
 
@@ -123,6 +123,63 @@ class HookTest(RepoTest):
                 self.assertIsNone(save_from_event(self.event(path)))
         self.assertIsNone(save_from_event({"tool_name": "Write", "tool_input": {}}))
         self.assertEqual(git(self.repo, "for-each-ref", "refs/ship-context"), "")
+
+
+class RemoteTest(RepoTest):
+    """With an origin remote, a story's context and branch survive the loss of the whole clone."""
+
+    def setUp(self):
+        super().setUp()
+        self.origin = self.repo.parent / "origin.git"
+        git(self.repo.parent, "init", "-q", "--bare", str(self.origin))
+        git(self.repo, "remote", "add", "origin", str(self.origin))
+        git(self.first, "checkout", "-q", "-b", "ship/001-counts")
+
+    def event(self, file):
+        return {"tool_input": {"file_path": str(self.first / "context" / NAME / file)}}
+
+    def remote_refs(self):
+        return git(self.origin, "for-each-ref", "--format=%(refname)").splitlines()
+
+    def test_a_state_write_pushes_the_context_and_the_branch(self):
+        save_from_event(self.event("ship-state.json"))
+        self.assertEqual(self.remote_refs(), ["refs/heads/ship/001-counts", "refs/ship-context/001-counts"])
+
+    def test_a_progress_write_pushes_and_other_writes_do_not(self):
+        save_from_event(self.event("story.md"))
+        self.assertEqual(self.remote_refs(), [])
+        save_from_event(self.event("progress-001.md"))
+        self.assertEqual(len(self.remote_refs()), 2)
+
+    def test_a_later_publish_replaces_the_pushed_context(self):
+        save_from_event(self.event("ship-state.json"))
+        self.write(self.first, "ship-state.json", '{"phase": "execute"}')
+        save_from_event(self.event("ship-state.json"))
+        self.assertEqual(
+            git(self.origin, "rev-parse", "refs/ship-context/001-counts"),
+            git(self.repo, "rev-parse", "refs/ship-context/001-counts"),
+        )
+
+    def test_only_a_ship_branch_is_pushed(self):
+        save(self.first, NAME)
+        self.assertEqual(publish(self.second, NAME), ["+refs/ship-context/001-counts:refs/ship-context/001-counts"])
+
+    def test_restore_fetches_a_context_a_fresh_clone_never_saw(self):
+        save_from_event(self.event("ship-state.json"))
+        clone = self.repo.parent / "clone"
+        git(self.repo.parent, "clone", "-q", str(self.origin), str(clone))
+        self.assertTrue(restore(clone, NAME))
+        self.assertEqual(self.files(clone)["ship-state.json"], '{"phase": "plan"}')
+
+    def test_restore_reports_nothing_when_origin_has_no_context(self):
+        clone = self.repo.parent / "clone"
+        git(self.repo.parent, "clone", "-q", str(self.origin), str(clone))
+        self.assertFalse(restore(clone, NAME))
+
+    def test_a_refused_push_raises(self):
+        git(self.repo, "remote", "set-url", "origin", str(self.repo.parent / "missing.git"))
+        with self.assertRaisesRegex(context_store.StoreError, "git push failed"):
+            save_from_event(self.event("ship-state.json"))
 
 
 class MainTest(RepoTest):

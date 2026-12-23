@@ -5,6 +5,10 @@ A story-runner's context folder is untracked and lives in a worktree the harness
 As a PostToolUse hook (`context_store.py hook`) this saves the folder to
 refs/ship-context/<name> each time a file in it is written. `context_store.py restore <name>`,
 run from a worktree's root, writes the saved folder back.
+
+When the repository has an origin remote the story also outlives the machine: each time the
+story's state or progress file is written, the hook pushes the saved context and the story's
+ship/* branch, and restore fetches a context this clone has never seen.
 """
 
 import json
@@ -17,6 +21,9 @@ import tempfile
 REF_PREFIX = "refs/ship-context/"
 CONTEXT_FILE = re.compile(r"^(?P<root>.*/\.claude/worktrees/[^/]+)/context/(?P<name>[^/]+)/.+")
 MARKER = "story.md"
+MILESTONE = re.compile(r"ship-state\.json|progress-.*\.md")
+REMOTE = "origin"
+BRANCH_PREFIX = "ship/"
 IDENTITY = ("-c", "user.name=spicy-ship", "-c", "user.email=spicy-ship@localhost")
 
 
@@ -35,14 +42,36 @@ def save(root, name):
     return REF_PREFIX + name
 
 
+def publish(root, name):
+    """Push the story's saved context and its ship/* branch to origin; return what was pushed.
+
+    The context ref is replaced on the remote, since each save is a new commit. A repository
+    without an origin remote pushes nothing.
+    """
+    if not _has_remote(root):
+        return []
+    ref = REF_PREFIX + name
+    pushed = [f"+{ref}:{ref}"]
+    branch = _git(root, None, "rev-parse", "--abbrev-ref", "HEAD")
+    if branch.startswith(BRANCH_PREFIX):
+        pushed.append(f"{branch}:{branch}")
+    _git(root, None, "push", "--quiet", REMOTE, *pushed)
+    return pushed
+
+
 def restore(root, name):
-    """Write the saved context/<name> into the worktree at root; return False when nothing is saved."""
+    """Write the saved context/<name> into the worktree at root; return False when nothing is saved.
+
+    A context this clone does not have is fetched from origin first, when origin has it.
+    """
     ref = REF_PREFIX + name
     known = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", ref], capture_output=True, text=True)
-    if known.returncode == 1:
-        return False
-    if known.returncode != 0:
+    if known.returncode not in (0, 1):
         raise StoreError(f"git rev-parse failed: {known.stderr.strip()}")
+    if known.returncode == 1:
+        if not (_has_remote(root) and _git(root, None, "ls-remote", REMOTE, ref)):
+            return False
+        _git(root, None, "fetch", "--quiet", REMOTE, f"+{ref}:{ref}")
     with tempfile.TemporaryDirectory() as tmp:
         index = os.path.join(tmp, "index")
         _git(root, index, "read-tree", ref)
@@ -54,13 +83,21 @@ def save_from_event(event):
     """Save the story context folder a Write or Edit hook event touched and return its ref.
 
     Any other file returns None: one outside a worktree's context/<name>/, or in a folder
-    that holds no story.md and so is not a story's context.
+    that holds no story.md and so is not a story's context. A write of the story's state or
+    progress file also publishes the story.
     """
     path = event.get("tool_input", {}).get("file_path") or ""
     match = CONTEXT_FILE.match(path)
     if not match or not os.path.isfile(os.path.join(match["root"], "context", match["name"], MARKER)):
         return None
-    return save(match["root"], match["name"])
+    ref = save(match["root"], match["name"])
+    if MILESTONE.fullmatch(os.path.basename(path)):
+        publish(match["root"], match["name"])
+    return ref
+
+
+def _has_remote(root):
+    return REMOTE in _git(root, None, "remote").split()
 
 
 def _git(root, index, *args):

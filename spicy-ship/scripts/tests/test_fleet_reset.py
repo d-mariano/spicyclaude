@@ -66,11 +66,24 @@ class ResetTest(unittest.TestCase):
                 "worktrees_removed": [str(self.worktree)],
                 "context_refs_deleted": ["refs/ship-context/001-one"],
                 "branches_left": ["ship/001-one", "ship/002-two"],
+                "remote_branches_left": [],
             },
         )
         self.assertFalse(self.worktree.exists())
         self.assertEqual(git(self.repo, "for-each-ref", "refs/ship-context"), "")
         self.assertEqual(len(git(self.repo, "worktree", "list").splitlines()), 1)
+
+    def test_reset_deletes_pushed_contexts_and_reports_pushed_branches(self):
+        origin = self.repo.parent / "origin.git"
+        git(self.repo.parent, "init", "-q", "--bare", str(origin))
+        git(self.repo, "remote", "add", "origin", str(origin))
+        git(self.repo, "push", "-q", "origin", "refs/ship-context/001-one", "ship/001-one")
+        result = reset(self.manifest, self.repo)
+        self.assertEqual(
+            result["context_refs_deleted"], ["refs/ship-context/001-one", "origin refs/ship-context/001-one"]
+        )
+        self.assertEqual(result["remote_branches_left"], ["ship/001-one"])
+        self.assertEqual(git(origin, "for-each-ref", "--format=%(refname)"), "refs/heads/ship/001-one")
 
     def test_reset_deletes_only_the_harness_branch_of_a_removed_worktree(self):
         reset(self.manifest, self.repo)
@@ -103,13 +116,13 @@ class ResetTest(unittest.TestCase):
     def test_a_fleet_that_never_started_only_loses_its_config(self):
         self.write(story("S1"), story("S2"))
         result = reset(self.manifest, self.repo)
-        self.assertEqual(result, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": []})
+        self.assertEqual(result, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": [], "remote_branches_left": []})
         self.assertTrue(self.worktree.exists())
 
     def test_reset_twice_is_harmless(self):
         reset(self.manifest, self.repo)
         again = reset(self.manifest, self.repo)
-        self.assertEqual(again, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": []})
+        self.assertEqual(again, {"worktrees_removed": [], "context_refs_deleted": [], "branches_left": [], "remote_branches_left": []})
 
     def test_a_manifest_with_contradicting_statuses_is_reset(self):
         self.write(

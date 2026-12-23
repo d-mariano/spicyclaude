@@ -21,7 +21,7 @@ first four fields; `ship-fleet` fills in the rest as stories run, in place.
 | `depends_on` | planner | ids of the stories whose code this one builds on |
 | `status` | planner, then `ship-fleet` | `pending`, `running`, `needs_input`, `blocked` or `done` |
 | `branch` | `ship-fleet` | the story's `ship/*` branch, set when it starts |
-| `context` | `ship-fleet` | the name of the story's context folder, which lives in its worktree and is saved in git as `refs/ship-context/<name>` until its pull request is open |
+| `context` | `ship-fleet` | the name of the story's context folder, which lives in its worktree and is saved in git as `refs/ship-context/<name>`, locally and on the remote, until its pull request is open |
 | `worktree` | `ship-fleet` | where its runner worked; removed once its pull request is open |
 | `pr` | `ship-fleet` | the pull request, once opened |
 | `blocked_reason` | `ship-fleet` | why a blocked story stopped |
