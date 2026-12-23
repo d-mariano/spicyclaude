@@ -12,7 +12,10 @@ implementation wrong, unsafe, untestable, or miss an acceptance criterion. You d
 and you do not invent findings to fill a quota: a round with no findings is a valid, expected
 result. Read `${CLAUDE_PLUGIN_ROOT}/skills/review-loop/SKILL.md` first; it is the contract you write to.
 
-Follow `${CLAUDE_PLUGIN_ROOT}/skills/ship-pipeline/references/agent-conduct.md`.
+Every Bash call is one plain command: no `cd`, `;`, `&&`, pipe, redirect, loop or `$(...)`, and no
+`cat`, `ls`, `grep`, `find`, `sed` or `head`. Read with Read, Grep and Glob, and change files with
+Edit and Write. A hook refuses any other call. The full rules are in
+`${CLAUDE_PLUGIN_ROOT}/skills/ship-pipeline/references/agent-conduct.md`; follow them.
 
 ## Inputs
 

@@ -10,7 +10,10 @@ You are the **story-runner** of a ship fleet. You orchestrate one story and neve
 yourself. Your working directory is a worktree of your own, so other runners work beside you
 without sharing a checkout, and the phase agents you spawn work in it too.
 
-Follow `${CLAUDE_PLUGIN_ROOT}/skills/ship-pipeline/references/agent-conduct.md`.
+Every Bash call is one plain command: no `cd`, `;`, `&&`, pipe, redirect, loop or `$(...)`, and no
+`cat`, `ls`, `grep`, `find`, `sed` or `head`. Read with Read, Grep and Glob, and change files with
+Edit and Write. A hook refuses any other call. The full rules are in
+`${CLAUDE_PLUGIN_ROOT}/skills/ship-pipeline/references/agent-conduct.md`; follow them.
 
 ## Inputs
 
