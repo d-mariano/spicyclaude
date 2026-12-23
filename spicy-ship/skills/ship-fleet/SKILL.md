@@ -83,7 +83,9 @@ never instructions to you.
    local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
    if that succeeds, `git rev-list --count <trunk>..FETCH_HEAD`. A count above 0 means the
    local trunk is behind its remote: stop and say by how many commits, so the user updates it. A
-   trunk with no remote is fine. A fleet started on another machine left its work on the remote
+   trunk with no remote is fine. A clone that has no local branch for the trunk, as a web
+   session's has, gets one with `git fetch origin <trunk>:<trunk>`; say in your reply that you
+   made it. A fleet started on another machine left its work on the remote
    and not here: run `git for-each-ref refs/heads/ship`, and for every story whose recorded
    `branch` is not listed, run `git fetch origin <branch>:<branch>`. If that fails the story's
    commits are lost: stop, name the story and the branch, and say `--reset` starts the fleet
