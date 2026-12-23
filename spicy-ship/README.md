@@ -23,7 +23,7 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 
 `ship-it` runs in the main session, delegates every phase to an agent, asks you only what the question policy lets through, and ends with a pull request or a named reason it stopped. Artifacts live in `/context/[nnn]-{slug}/`; `ship-state.json` there is the resume point.
 
-`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces or from a [Jira epic](skills/ship-fleet/references/jira-epic.md) read through the Atlassian MCP server, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A resume does not read the tickets again; `--sync` does, taking in new and changed tickets while keeping every story that has started. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
+`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces or from a [Jira epic](skills/ship-fleet/references/jira-epic.md) read through the Atlassian MCP server, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story whose runner was cut off resumes by itself; one that ended `blocked` is tried again only with `--retry`. A resume does not read the tickets again; `--sync` does, taking in new and changed tickets while keeping every story that has started. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
 
 ## Skills
 
@@ -99,7 +99,7 @@ Every setting has one name. Its flag, environment variable and plugin option are
 | Questions always asked | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
 | Stories a fleet runs at once | `--max-parallel` | `SPICY_MAX_PARALLEL` | `maxParallel` | 2 |
 
-The three review settings also take a `plan-` or `code-` prefix as a flag or variable, for one gate: `--plan-max-review-rounds=2`, `SPICY_CODE_MIN_SEVERITY`. Flags such as `--no-pr`, `--reset`, `--sync`, `--trunk` and `--resume` say what one run does and are not settings.
+The three review settings also take a `plan-` or `code-` prefix as a flag or variable, for one gate: `--plan-max-review-rounds=2`, `SPICY_CODE_MIN_SEVERITY`. Flags such as `--no-pr`, `--retry`, `--reset`, `--sync`, `--trunk` and `--resume` say what one run does and are not settings.
 
 Sources, highest precedence first: skill arguments, environment, the project file `.claude/spicyclaude.json`, plugin options (`/plugin configure spicy-ship@spicyclaude`; they reach a skill only when the plugin is installed from a marketplace, never from a `--plugin-dir` load), built-in defaults. The project file:
 

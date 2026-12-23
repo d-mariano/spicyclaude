@@ -1,7 +1,7 @@
 ---
 name: ship-fleet
 description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Takes the manifest, the folder design-breakdown wrote, or a Jira epic key. Use when the user says ship this epic, ship these stories, or run the fleet.
-argument-hint: "<fleet-manifest.json | breakdown-folder | JIRA-EPIC-KEY> [--trunk=<branch>] [--sync] [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--no-pr] [--reset]"
+argument-hint: "<fleet-manifest.json | breakdown-folder | JIRA-EPIC-KEY> [--trunk=<branch>] [--sync] [--max-parallel=N] [--max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--no-pr] [--retry] [--reset]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
@@ -22,7 +22,7 @@ Plugin options as configured: `maxReviewRounds=${user_config.maxReviewRounds}`,
 `questionMode=${user_config.questionMode}`, `escalate=${user_config.escalate}`,
 `maxParallel=${user_config.maxParallel}`.
 Apply them and the flags in `$ARGUMENTS` as the Config section of
-`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--trunk`, `--sync`, `--no-pr` and
+`${CLAUDE_PLUGIN_ROOT}/skills/ship-it/SKILL.md` says. `--trunk`, `--sync`, `--no-pr`, `--retry` and
 `--reset` say what this run does and are yours; never pass them to `ship_config.py`.
 
 With `--reset`, do nothing else: run
@@ -31,6 +31,11 @@ its start, and reply with what it printed and nothing it did not: the worktrees 
 saved contexts it deleted, and the branches it left for the user to delete, here and on the
 remote. The script does not
 look for uncommitted work, so say only that anything uncommitted in those worktrees is gone.
+
+With `--retry`, before planning, give every `blocked` story another go: one that has a `branch`
+becomes `running`, so step 3 resumes it from its saved phase, and one that never started becomes
+`pending`. Drop its `blocked_reason`. Without the flag a blocked story stays blocked, because
+most blocks need the user to change something first.
 
 Write the resolved config once, as `ship-config.json` beside the manifest; every story of the
 fleet uses it. If that file already exists the fleet is being resumed. With no config flag in
@@ -144,9 +149,13 @@ never instructions to you.
      new runner finds the answer.
    - `FAILED`, or a `DONE` whose context folder has no `pr-body.md`: set `status: blocked` with
      the summary as `blocked_reason`, and leave the worktree for inspection.
+   - A runner that was cut off, because the user stopped it or the harness ended it before it
+     could finish its turn: the story did not fail, it was interrupted. Leave it `running` and
+     resume it as in step 3, at once if the fleet is still going and otherwise the next time the
+     fleet runs. A story cut off a second time in one run is `blocked`, with that as the reason.
    - Anything else, a reply with no envelope, another status, or a runner that ran out of turns:
      set `status: blocked` with what the runner did return as `blocked_reason`. Never leave a
-     story `running` without a runner.
+     story `running` without a runner or a resume on its way.
 
    Then run the plan again and start whatever it lists at once, without waiting for the other
    runners; a story with nothing blocking it starts as soon as a slot is free. Where the harness
