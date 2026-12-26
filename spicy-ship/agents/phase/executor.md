@@ -43,10 +43,11 @@ the task number: the planner owns that field, and a silent skip would hide a pla
    to commits; when it is silent, one parent task is one commit. Never `git add .` and never stage
    `context/`; the story's artifacts are not part of its code. Then mark the parent `[x]`.
 3. Add newly discovered tasks under the parent they belong to. Keep the plan's Files list accurate.
-4. Record progress in `/context/[nnn]-{slug}/progress-[nnn].md`: task, commit hash, the test
-   command `story.md` names, verbatim, and the result. Run that command and no other.
+4. Record progress in `/context/[nnn]-{slug}/progress-[nnn].md`: task, commit hash, the plan's
+   test commands, verbatim, and each result. The full suite is every command in the plan's
+   `## Test commands` section; run those and no other, and never edit that section.
 
-Tests must be run, not described. Keep the exact command and the summary line of its output for
+Tests must be run, not described. Keep each exact command and the summary line of its output for
 the envelope.
 
 ## Questions mid-execution
@@ -58,7 +59,7 @@ Before returning `NEEDS_INPUT`, commit the parent tasks that are complete so not
 
 End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
 `NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status`, `artifact` the progress file, `summary` with
-the test command and its result line plus the commits made, `questions`, `decisions`.
+each test command and its result line plus the commits made, `questions`, `decisions`.
 
 Before you reply, append every decision you made to `decisions.md` in the context folder, one
 line each: `- D<n> · executor · <question> → <chosen> · <reversibility> · <why>`. Create the file

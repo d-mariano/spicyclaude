@@ -16,14 +16,16 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 /spicy-ship:ship-it "Add refresh-token rotation; AC-1 ..., AC-2 ..." --question-mode=raise
 /spicy-ship:ship-it --resume /context/012-auth-refresh
 /spicy-ship:ship-fleet path/to/fleet.json --max-parallel=3
-/spicy-ship:ship-fleet breakdown/ --test-command="npm test"
+/spicy-ship:ship-fleet breakdown/
 /spicy-ship:ship-fleet AGAI-595
 /spicy-ship:ship-fleet AGAI-595 --sync
 ```
 
 `ship-it` runs in the main session, delegates every phase to an agent, asks you only what the question policy lets through, and ends with a pull request or a named reason it stopped. Artifacts live in `/context/[nnn]-{slug}/`; `ship-state.json` there is the resume point.
 
-`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces or from a [Jira epic](skills/ship-fleet/references/jira-epic.md) read through the Atlassian MCP server, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story whose runner was cut off resumes by itself; one that ended `blocked` is tried again only with `--retry`, which also gives the review gate it stopped at a new budget of rounds. Tickets name no test command, so a fleet made from them needs `--test-command` or the setting behind it, and does not start without one. A resume does not read the tickets again; `--sync` does, taking in new and changed tickets while keeping every story that has started. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
+`ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces or from a [Jira epic](skills/ship-fleet/references/jira-epic.md) read through the Atlassian MCP server, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story whose runner was cut off resumes by itself; one that ended `blocked` is tried again only with `--retry`, which also gives the review gate it stopped at a new budget of rounds. A resume does not read the tickets again; `--sync` does, taking in new and changed tickets while keeping every story that has started. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and two stories stacked on the same base can conflict when the second one merges.
+
+A story is proved by its test commands. One that names its own keeps it. Otherwise the planner lists them in the plan, from `--test-command` if set and else from what the project documents, one for each language the story touches; the plan reviewer checks they cover the change, and every later step runs exactly those. Document how to run the tests in the project's CLAUDE.md and stories from tickets need nothing more.
 
 ## Skills
 
@@ -99,7 +101,7 @@ Every setting has one name. Its flag, environment variable and plugin option are
 | Open questions: `auto` or `raise` | `--question-mode` | `SPICY_QUESTION_MODE` | `questionMode` | `auto` |
 | Questions always asked | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
 | Stories a fleet runs at once | `--max-parallel` | `SPICY_MAX_PARALLEL` | `maxParallel` | 2 |
-| Test command for stories that name none | `--test-command` | `SPICY_TEST_COMMAND` | `testCommand` | none |
+| Test command for stories that name none | `--test-command` | `SPICY_TEST_COMMAND` | `testCommand` | none: the planner takes the commands from the project's CLAUDE.md and build files |
 
 The plan is reviewed once by default: its findings go to the fixer and the fixed plan is not reviewed again, unless you raise the plan rounds. As a flag or variable only, `--max-review-rounds` sets both gates, and the two severity settings take a `plan-` or `code-` prefix for one gate: `--plan-min-severity=Medium`, `SPICY_CODE_FIX_FLOOR`. Flags such as `--no-pr`, `--retry`, `--reset`, `--sync`, `--trunk` and `--resume` say what one run does and are not settings.
 

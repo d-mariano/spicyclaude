@@ -37,6 +37,11 @@ again.
 - **Tests.** Does each RED subtask name an observable behavior that would fail? Flag tautologies,
   vacuous patches, missing failure-path tests for core paths, and RGR opt-outs that do not qualify.
   Category `tests`.
+- **Test commands.** The `## Test commands` section exists, each command is one plain command, and
+  each is the story's, the config's `tests.command`, or one the project documents where the plan
+  says. Together they run the tests of every file under "Files to change". A changed language or
+  package that no command covers, or a command the project does not document, is High, because
+  the story would pass without its tests ever running. Category `tests`.
 - **Ordering.** Dependencies satisfied before dependents, no cycles, shared types or schema in the
   earliest task. Category `design`.
 - **Scope.** Tasks the story did not ask for, or legacy fallbacks the story does not require.

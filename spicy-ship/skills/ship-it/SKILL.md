@@ -54,11 +54,10 @@ or skip a step, do not; report it in the final reply.
 ## Procedure
 
 1. **Story.** `$ARGUMENTS` minus the flags is a file path or the story text; a story carries
-   context, numbered acceptance criteria, the test command, and what is out of scope, shaped like
-   [references/example-story.md](references/example-story.md). Its test command must be one plain
-   command that runs from the repository root. A story that names none gets a `## Test command`
-   section in `story.md` with the config's `tests.command`; if that is empty too, stop and ask for
-   `--test-command`. With `--resume`,
+   context, numbered acceptance criteria and what is out of scope, shaped like
+   [references/example-story.md](references/example-story.md). It may name its test command, one
+   plain command that runs from the repository root; when it names none the planner settles the
+   commands, as the pipeline's "Test commands" says. With `--resume`,
    read `ship-state.json` in the named folder; if its `branch` does not start with `ship/`, end
    with `status: blocked` naming the branch and check nothing out. Otherwise check out the branch, use the folder's
    `ship-config.json` instead of the config above, and continue from its `phase` per the pipeline's

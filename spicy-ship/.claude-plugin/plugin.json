@@ -76,7 +76,7 @@
     "testCommand": {
       "type": "string",
       "title": "Test command",
-      "description": "One plain command that runs the tests, for stories that name none, such as breakdown and Jira tickets. Flag: --test-command.",
+      "description": "One plain command that runs the tests, for stories that name none. Leave empty and the planner takes the commands from the project's CLAUDE.md and build files. Flag: --test-command.",
       "default": ""
     }
   }

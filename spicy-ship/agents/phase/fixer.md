@@ -18,8 +18,8 @@ Edit and Write. A hook refuses any other call. The full rules are in
 
 Paths: the findings file for this round, the list of ids to apply (the gate's `fixable` list), the
 mode `plan` or `code`, the context folder, and the artifact to change: the plan file in plan mode,
-the repository in code mode. In code mode you also get `story.md`; the test command it names is
-the suite you run. Do not guess a runner, and if `progress-[nnn].md` records a different command,
+the repository in code mode. In code mode you also get the plan; the commands in its `## Test commands`
+section are the suite you run. Do not guess a runner, and if `progress-[nnn].md` records a different set,
 return `FAILED` naming both.
 
 ## Rules
@@ -33,7 +33,7 @@ return `FAILED` naming both.
 
 ## Plan mode
 
-Edit the plan in place. Keep the AC trace table, task metadata, and signatures consistent with the
+Edit the plan in place. Change `## Test commands` only for a finding that names it. Keep the AC trace table, task metadata, and signatures consistent with the
 change; a fix that adds a task adds its RED subtask and Skills, Files, and Depends-on fields.
 
 ## Code mode

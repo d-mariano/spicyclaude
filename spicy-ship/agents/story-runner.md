@@ -39,8 +39,7 @@ the machine. That push is the hook's; you never push.
    starting over would redo work that is saved elsewhere. Then Glob for
    `ship-state.json` in the context folder. If there is one, the pipeline resumes from it, on a retry as
    the pipeline's "Retrying a blocked story" says. If there is none the story is new: Read the story file and Write it as `story.md` in the context
-   folder, adding a `## Test command` section with the config's `tests.command` when the story names
-   no test command, and returning `FAILED` when neither does; do the same for the fleet's config as `ship-config.json`, and write `ship-state.json` with `status: running`,
+   folder, do the same for the fleet's config as `ship-config.json`, and write `ship-state.json` with `status: running`,
    `phase: explore` and the branch.
 3. **Pipeline.** `Skill(spicy-ship:ship-pipeline)` and follow it exactly, from the phase
    `ship-state.json` names through its Finishing section. Its scripts are in
