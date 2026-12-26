@@ -7,6 +7,13 @@ Precedence, highest first: CLI flags, SPICY_* environment variables, the
 project file .claude/spicyclaude.json at the project root, plugin userConfig
 values passed as --plugin-config KEY=VALUE, built-in defaults. An empty value
 in any source means unset. Invalid input exits non-zero.
+
+Every setting has one name, such as code-max-review-rounds, and its flag
+(--code-max-review-rounds), environment variable (SPICY_CODE_MAX_REVIEW_ROUNDS)
+and plugin option (codeMaxReviewRounds) are that name respelled. The plan and
+code gates have their own round limits. As a flag or variable only,
+max-review-rounds sets both, and min-severity and fix-floor take a plan- or
+code- prefix for one gate.
 """
 
 import copy
@@ -17,6 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conduct_guard import violation  # noqa: E402
 from severities import SEVERITIES, at_least  # noqa: E402
 
 MODES = ("auto", "raise")
@@ -28,39 +36,47 @@ GATE_FLAGS = "--gate-flags"
 FROM = "--from"
 
 DEFAULTS = {
-    "review": {"default": {"max_rounds": 3, "min_severity": "High", "fix_floor": "Medium"}},
+    "review": {
+        "default": {"min_severity": "High", "fix_floor": "Medium"},
+        "plan": {"max_rounds": 1},
+        "code": {"max_rounds": 3},
+    },
     "questions": {"mode": "auto", "escalate": ["irreversible"]},
+    "fleet": {"max_parallel": 2},
+    "tests": {"command": ""},
 }
 
-ARG_PATHS = {
-    "--max-review-rounds": ("review", "default", "max_rounds"),
-    "--min-severity": ("review", "default", "min_severity"),
-    "--fix-floor": ("review", "default", "fix_floor"),
-    "--plan-rounds": ("review", "plan", "max_rounds"),
-    "--code-rounds": ("review", "code", "max_rounds"),
-    "--plan-min-severity": ("review", "plan", "min_severity"),
-    "--code-min-severity": ("review", "code", "min_severity"),
-    "--questions": ("questions", "mode"),
-    "--escalate": ("questions", "escalate"),
+SETTINGS = {
+    "plan-max-review-rounds": ("review", "plan", "max_rounds"),
+    "code-max-review-rounds": ("review", "code", "max_rounds"),
+    "min-severity": ("review", "default", "min_severity"),
+    "fix-floor": ("review", "default", "fix_floor"),
+    "question-mode": ("questions", "mode"),
+    "escalate": ("questions", "escalate"),
+    "max-parallel": ("fleet", "max_parallel"),
+    "test-command": ("tests", "command"),
+}
+OVERRIDES = {
+    "max-review-rounds": ("review", "default", "max_rounds"),
+    **{
+        f"{reviewer}-{name}": ("review", reviewer, name.replace("-", "_"))
+        for reviewer in REVIEWERS
+        for name in ("min-severity", "fix-floor")
+    },
 }
 
+
+def option_name(setting):
+    """Return a setting's plugin option name: code-max-review-rounds is codeMaxReviewRounds."""
+    head, *rest = setting.split("-")
+    return head + "".join(word.capitalize() for word in rest)
+
+
+ARG_PATHS = {f"--{name}": path for name, path in (SETTINGS | OVERRIDES).items()}
 ENV_PATHS = {
-    "SPICY_MAX_REVIEW_ROUNDS": ("review", "default", "max_rounds"),
-    "SPICY_REVIEW_MIN_SEVERITY": ("review", "default", "min_severity"),
-    "SPICY_REVIEW_FIX_FLOOR": ("review", "default", "fix_floor"),
-    "SPICY_PLAN_MAX_ROUNDS": ("review", "plan", "max_rounds"),
-    "SPICY_CODE_MAX_ROUNDS": ("review", "code", "max_rounds"),
-    "SPICY_PLAN_MIN_SEVERITY": ("review", "plan", "min_severity"),
-    "SPICY_CODE_MIN_SEVERITY": ("review", "code", "min_severity"),
-    "SPICY_QUESTION_MODE": ("questions", "mode"),
-    "SPICY_QUESTION_ESCALATE": ("questions", "escalate"),
+    "SPICY_" + name.upper().replace("-", "_"): path for name, path in (SETTINGS | OVERRIDES).items()
 }
-
-PLUGIN_CONFIG_PATHS = {
-    "maxReviewRounds": ("review", "default", "max_rounds"),
-    "minReviewSeverity": ("review", "default", "min_severity"),
-    "questionMode": ("questions", "mode"),
-}
+PLUGIN_CONFIG_PATHS = {option_name(name): path for name, path in SETTINGS.items()}
 
 
 class ConfigError(Exception):
@@ -153,7 +169,7 @@ def _from_project_file(path):
 
 def _validate_project_shape(data, project_file):
     _require_object(data, project_file, "top level")
-    allowed_top = {"review", "questions"}
+    allowed_top = set(DEFAULTS)
     unknown = set(data) - allowed_top
     if unknown:
         raise ConfigError(f"{project_file}: unknown top-level keys {sorted(unknown)}")
@@ -167,6 +183,12 @@ def _validate_project_shape(data, project_file):
     questions = data.get("questions", {})
     _require_object(questions, project_file, "questions")
     _parse_section(questions, ("mode", "escalate"), ("questions",), project_file)
+    fleet = data.get("fleet", {})
+    _require_object(fleet, project_file, "fleet")
+    _parse_section(fleet, ("max_parallel",), ("fleet",), project_file)
+    tests = data.get("tests", {})
+    _require_object(tests, project_file, "tests")
+    _parse_section(tests, ("command",), ("tests",), project_file)
 
 
 def _parse_section(section, allowed, path, project_file):
@@ -188,13 +210,13 @@ def _require_object(value, project_file, where):
 
 def _parse(path, value, where):
     leaf = path[-1]
-    if leaf == "max_rounds":
-        rounds = _as_int(value)
-        if rounds is None:
-            raise ConfigError(f"{where}: max_rounds must be an integer, got {value!r}")
-        if rounds < 1:
-            raise ConfigError(f"{where}: max_rounds must be at least 1, got {rounds}")
-        return rounds
+    if leaf in ("max_rounds", "max_parallel"):
+        number = _as_int(value)
+        if number is None:
+            raise ConfigError(f"{where}: {leaf} must be an integer, got {value!r}")
+        if number < 1:
+            raise ConfigError(f"{where}: {leaf} must be at least 1, got {number}")
+        return number
     if leaf in ("min_severity", "fix_floor"):
         if value not in SEVERITIES:
             raise ConfigError(f"{where}: severity must be one of {SEVERITIES}, got {value!r}")
@@ -211,6 +233,13 @@ def _parse(path, value, where):
             if item not in ESCALATIONS:
                 raise ConfigError(f"{where}: escalate entries must be in {ESCALATIONS} or 'none', got {item!r}")
         return items
+    if leaf == "command":
+        if not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"{where}: the test command must be a non-empty string, got {value!r}")
+        reason = violation(value)
+        if reason:
+            raise ConfigError(f"{where}: the test command must be one plain command: {reason}")
+        return value
     raise ConfigError(f"{where}: unknown config key {leaf!r}")
 
 
@@ -246,11 +275,13 @@ def _finalize(layers):
             section.update(sections.get("default", {}))
             section.update(sections.get(reviewer, {}))
         _check_floors(section, f"review.{reviewer}")
-        review[reviewer] = section
-    questions = {}
+        review[reviewer] = {key: section[key] for key in REVIEW_KEYS}
+    questions, fleet, tests = {}, {}, {}
     for layer in layers:
         questions.update(layer.get("questions", {}))
-    return copy.deepcopy({"review": review, "questions": questions})
+        fleet.update(layer.get("fleet", {}))
+        tests.update(layer.get("tests", {}))
+    return copy.deepcopy({"review": review, "questions": questions, "fleet": fleet, "tests": tests})
 
 
 def _pop_option(argv: list[str], name: str) -> tuple[str | None, list[str]]:

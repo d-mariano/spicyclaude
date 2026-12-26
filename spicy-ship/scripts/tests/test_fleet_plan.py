@@ -108,6 +108,24 @@ class StartTest(unittest.TestCase):
         stories = [story("S1", "done", branch="ship/001-a"), story("S2", "needs_input", deps=["S1"])]
         self.assertEqual(without_counts(decide(manifest(*stories))), decision("WAIT", active=[run("S2", "ship/001-a")]))
 
+    def test_a_story_whose_dependency_is_merged_starts_on_the_trunk(self):
+        stories = [story("S1", "done", merged=True), story("S2", deps=["S1"])]
+        self.assertEqual(decide(manifest(*stories))["start"], [run("S2", "main")])
+
+    def test_a_merged_story_is_passed_over_for_the_branch_below_it(self):
+        stories = [story("S1", "done"), story("S2", "done", deps=["S1"], merged=True), story("S3", deps=["S2"])]
+        self.assertEqual(decide(manifest(*stories))["start"], [run("S3", "ship/s1")])
+
+    def test_separate_dependencies_are_fine_once_both_are_merged(self):
+        stories = [story("S1", "done", merged=True), story("S2", "done", merged=True), story("S3", deps=["S1", "S2"])]
+        self.assertEqual(decide(manifest(*stories))["start"], [run("S3", "main")])
+        del stories[0]["merged"]
+        self.assertIn("separate branches", failing(manifest(*stories)))
+
+    def test_only_a_done_story_can_be_merged(self):
+        self.assertIn("merged can only be true", failing(manifest(story("S1", "running", merged=True))))
+        self.assertIn("merged can only be true", failing(manifest(story("S1", "done", merged="yes"))))
+
     def test_optional_bookkeeping_keys_are_accepted(self):
         kept = {"context": "001-a", "worktree": "/w/1", "pr": "https://example.test/pr/1", "blocked_reason": None}
         done = story("S1", "done", **kept)

@@ -4,14 +4,15 @@
 Reads a fleet manifest, checks it, then returns RUN, WAIT, BLOCKED or DONE with
 the stories to start now. A story starts once every story it depends on is
 done, and stacks on the branch of its dependency, or on the trunk when it has
-none. Stories that do not depend on each other run in parallel, up to
---max-parallel at a time. A blocked story strands the stories behind it and
-nothing else. Contract violations exit 2.
+none or its dependencies are merged. Stories that do not depend on each other
+run in parallel, up to --max-parallel at a time. A blocked story strands the
+stories behind it and nothing else. Contract violations exit 2.
 
 The manifest is {"trunk": <branch>, "stories": [...]}. Each story has "id",
 "story" (the path of its story file), "depends_on" (ids of stories listed
 before it) and "status"; once it starts it also has its ship/* "branch", and it
-may carry "context", "worktree", "pr" and "blocked_reason". A story with several
+may carry "context", "worktree", "pr", "merged" and "blocked_reason". "merged" is
+true on a done story whose pull request was merged. A story with several
 dependencies needs one of them to depend on all the others, so that one branch
 holds everything it builds on.
 """
@@ -25,7 +26,7 @@ STATUSES = ("pending", "running", "needs_input", "blocked", "done")
 ACTIVE = ("running", "needs_input")
 MANIFEST_KEYS = ("trunk", "stories")
 STORY_KEYS = ("id", "story", "depends_on", "status")
-BOOKKEEPING_KEYS = ("branch", "context", "worktree", "pr", "blocked_reason")
+BOOKKEEPING_KEYS = ("branch", "context", "worktree", "pr", "merged", "blocked_reason")
 BRANCH_PREFIX = "ship/"
 
 
@@ -48,7 +49,7 @@ def decide(manifest, *, max_parallel=2):
     halted = set()
     for story in stories:
         sid, status, deps = story["id"], story["status"], story["depends_on"]
-        tip = tips[sid]
+        tip = _unmerged_tip(sid, tips, by_id)
         run = {"story": sid, "base": manifest["trunk"] if tip is None else by_id[tip].get("branch")}
         if status in ACTIVE:
             active.append(run)
@@ -96,7 +97,8 @@ def _validate(manifest):
         _check_story(story, position, by_id)
         deps = story["depends_on"]
         ancestors[story["id"]] = set(deps).union(*(ancestors[dep] for dep in deps))
-        tips[story["id"]] = _tip(story["id"], deps, ancestors)
+        landed = all(by_id[dep].get("merged") for dep in deps)
+        tips[story["id"]] = _tip(story["id"], deps[-1:] if landed else deps, ancestors)
     return stories, tips
 
 
@@ -129,6 +131,8 @@ def _check_story(story, position, by_id):
             raise FleetError(f"story {sid!r} depends on {dep!r}, which is listed after it")
     if status not in STATUSES:
         raise FleetError(f"story {sid!r}: status {status!r} is not one of {', '.join(STATUSES)}")
+    if "merged" in story and (story["merged"] is not True or status != "done"):
+        raise FleetError(f"story {sid!r}: merged can only be true, on a done story")
     if status == "pending":
         return
     branch = story.get("branch")
@@ -137,6 +141,14 @@ def _check_story(story, position, by_id):
     for dep in story["depends_on"]:
         if by_id[dep]["status"] != "done":
             raise FleetError(f"story {sid!r} is {status} but its dependency {dep!r} is not done")
+
+
+def _unmerged_tip(sid, tips, by_id):
+    """Return the story sid stacks on, passing over merged ones, or None for the trunk."""
+    tip = tips[sid]
+    while tip is not None and by_id[tip].get("merged"):
+        tip = tips[tip]
+    return tip
 
 
 def _tip(sid, deps, ancestors):

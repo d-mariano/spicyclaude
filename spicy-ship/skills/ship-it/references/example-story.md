@@ -9,7 +9,7 @@ Code lives in `spicy-ship/scripts/`. Tests live in `spicy-ship/scripts/tests/` a
 ## Acceptance criteria
 
 - AC-1: `python3 spicy-ship/scripts/ship_config.py --gate-flags=plan` prints exactly one line, `--max-rounds 3 --min-severity High --fix-floor Medium` with the values of the resolved `review.plan` section, and prints nothing else. `--gate-flags=code` does the same for `review.code`.
-- AC-2: Every other configuration source still applies. `python3 spicy-ship/scripts/ship_config.py --plan-rounds=2 --gate-flags=plan` prints `--max-rounds 2 --min-severity High --fix-floor Medium`, and `SPICY_CODE_MIN_SEVERITY=Critical python3 spicy-ship/scripts/ship_config.py --gate-flags=code` prints `--min-severity Critical` in its line.
+- AC-2: Every other configuration source still applies. `python3 spicy-ship/scripts/ship_config.py --plan-max-review-rounds=2 --gate-flags=plan` prints `--max-rounds 2 --min-severity High --fix-floor Medium`, and `SPICY_CODE_MIN_SEVERITY=Critical python3 spicy-ship/scripts/ship_config.py --gate-flags=code` prints `--min-severity Critical` in its line.
 - AC-3: `--gate-flags=<anything else>` and `--gate-flags=` fail loud: a message to stderr that names the allowed reviewers (`plan`, `code`), exit code 1, nothing on stdout.
 - AC-4: Without `--gate-flags`, the output is the full JSON exactly as before.
 - AC-5: Unit tests in `spicy-ship/scripts/tests/test_ship_config.py` cover AC-1 to AC-4, written RED first. The full suite stays green.

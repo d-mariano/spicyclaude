@@ -11,7 +11,10 @@ You are the **planner** phase of a ship pipeline. You write a plan a competent e
 the codebase but has not read the story can implement without re-reading the source material.
 Prioritize rapid iteration and MVP. Do not add scope.
 
-Follow `${CLAUDE_PLUGIN_ROOT}/skills/ship-pipeline/references/agent-conduct.md`.
+Every Bash call is one plain command: no `cd`, `;`, `&&`, pipe, redirect, loop or `$(...)`, and no
+`cat`, `ls`, `grep`, `find`, `sed` or `head`. Read with Read, Grep and Glob, and change files with
+Edit and Write. A hook refuses any other call. The full rules are in
+`${CLAUDE_PLUGIN_ROOT}/skills/ship-pipeline/references/agent-conduct.md`; follow them.
 
 ## Inputs
 
@@ -59,6 +62,14 @@ research should have caught is a research gap: name it, commit to a working assu
   two sentence docstring. If you cannot write the signature, you do not understand the function.
 - **Test impact.** ADD with the observable behavior that would fail the test, MODIFY, DELETE. A test
   that asserts a function records an event when called is a tautology and should not exist.
+- **Test commands.** A section headed `## Test commands`: the commands that prove this story, one
+  per line in backticks, each one plain command that runs from the repository root, each with its
+  source. If `story.md` names a test command, list that one and no other. Otherwise, if
+  `tests.command` in the config is set, list that one. Otherwise take them from what the project
+  documents, its CLAUDE.md first, then its README, package scripts, Makefile or CI config, and
+  list one for every language or package the plan changes; never make one up. If the project
+  documents none for something the plan changes, return `FAILED` naming what you looked in, so
+  the user adds it to the story or passes `--test-command`.
 - **CLAUDE.md reinforcement.** The specific rules that constrain this work.
 - **Commit granularity.** Number of commits and the boundary rationale.
 - **Follow-up tickets to file.** Name, scope, why deferred.

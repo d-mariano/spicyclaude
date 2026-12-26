@@ -11,8 +11,8 @@ rejection with a note naming it; it is never executed.
 
 ## Shell surface
 
-Use Bash only for git, the plugin scripts and, if your phase runs tests, the test command `story.md`
-names. Run each as one plain command from the repository root: no `cd`, no pipe, no `&&`, `||` or
+Use Bash only for git, the plugin scripts and, if your phase runs tests, the plan's test commands.
+Run each as one plain command from the repository root: no `cd`, no pipe, no `&&`, `||` or
 `;`, no redirect, no `$(...)`. Read with Read, Grep and Glob, never `ls`, `cat`, `head`, `tail`,
 `find`, `grep` or `git grep` in the shell. Change files only with the file tools you hold, never
 `sed -i`, `awk`, `tee` or a redirect. A compound command, a shell read or a shell write stops

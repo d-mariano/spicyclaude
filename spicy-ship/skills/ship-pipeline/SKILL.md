@@ -34,6 +34,15 @@ Phase 4 runs only when the plan gate's outcome proceeds per the `review-loop` ou
 spawning the executor, record `git rev-parse HEAD` as `base_sha` in `ship-state.json`; every later
 phase reviews `base_sha..HEAD` and nothing older, whatever else the branch carries.
 
+## Test commands
+
+The plan's `## Test commands` section lists the commands that prove the story, each one plain
+command that runs from the repository root. The planner settles them before any code exists, the
+plan-reviewer checks that they cover what the plan changes, and from then on nobody chooses: once
+the plan gate proceeds and its last fixer run is done, copy the section's commands into
+`test_commands` in `ship-state.json`. The executor and the fixer run the plan's commands, and
+you run the recorded ones at the end, so a later edit of the plan cannot change the check.
+
 ## Running a review loop
 
 Follow `review-loop` exactly. Per round `n`:
@@ -57,12 +66,14 @@ Follow `review-loop` exactly. Per round `n`:
    ```
 
 3. On `CONTINUE`, spawn the fixer with the findings file, the `fixable` ids, the mode, and in
-   `code` mode `story.md`, whose test command the fixer runs. Then the next round.
+   `code` mode the plan, whose test commands the fixer runs. Then the next round.
 4. On anything else, record the outcome in `ship-state.json` and act on it per the review-loop
    outcomes table.
-5. A plan gate that ends `PASS` with a non-empty `advisory` list gets one more fixer run before
-   the executor starts, in `plan` mode with those ids: a plan fix is cheap, and the executor
-   would otherwise build the flaw in. The plan is not reviewed again, and `phase` stays
+5. A plan gate gets one more fixer run before the executor starts when it ends `PASS` with a
+   non-empty `advisory` list, in `plan` mode with those ids, or `EXHAUSTED` without a `Critical`,
+   with the ids in the decision's `fixable` list: a plan fix is cheap, and the executor would
+   otherwise build the flaw in. With the default of one plan round, this is how a plan's
+   blocking findings get fixed. The plan is not reviewed again, and `phase` stays
    `plan-review` until that fixes file exists, so an interrupted story comes back to this step. The code gate's advisory
    findings stay unfixed.
 
@@ -110,6 +121,7 @@ every phase and every gate:
   "round": 2,
   "status": "running | needs_input | blocked | done",
   "gates": {"plan": "PASS", "code": null},
+  "test_commands": ["python3 -m unittest discover -s tests"],
   "artifacts": {"research": "research-012.md", "plan": "plan-012.md", "progress": "progress-012.md"},
   "blocked_reason": null
 }
@@ -120,24 +132,42 @@ and whose gate passed. With `status: needs_input`, every question in `questions.
 `<phase>:<id>` key is absent from `answers.json` is still open; ask those before anything else. Inside a review loop the files
 decide the next step: no findings file for `round` means spawn the reviewer; findings but no fixes
 file means run the gate again, which is idempotent, and act on it; both present means the next
-round, unless `gates.plan` is already `PASS`: that gate never reviews again, and it only needs
-the fixer run of step 5 when its final round has advisory findings and no fixes file. Earlier envelopes are in `envelopes.jsonl`; read it back for anything the final reply needs,
+round, unless `gates.plan` is already `PASS` or `EXHAUSTED`: that gate never reviews again, and it only needs
+the fixer run of step 5 when its final round has findings for it and no fixes file. Earlier envelopes are in `envelopes.jsonl`; read it back for anything the final reply needs,
 such as whether the code review fanned out or ran single-pass.
+
+### Retrying a blocked story
+
+A retry starts from the state the story blocked in. Set `status: running` and clear
+`blocked_reason`. Replace `tests` in the story's `ship-config.json` with the fleet's, so a story
+whose planner found no test command picks up the one the user has now given. If it blocked at a review gate, `gates.<phase>` is `EXHAUSTED` or `STALLED` and
+the gate has to be reopened, in this order:
+
+1. Run that round's gate once more, for its `fixable` list.
+2. In the story's `ship-config.json`, replace `review.<phase>` with the same section of the fleet's
+   `ship-config.json`, with `max_rounds` set to the round it stopped at plus the fleet's
+   `max_rounds`, so a retry gets a full budget of its own.
+3. Set `gates.<phase>` back to `null` in `ship-state.json`.
+4. Unless that round already has a fixes file, spawn the fixer with the `fixable` ids. Then run
+   the next round.
+
+These are the only changes ever made to a story's frozen config.
 
 ## Finishing
 
 The story is finished when both gates ended in an outcome the `review-loop` outcomes table
-proceeds on and the test command `story.md` names is green when you run it yourself, once, after
-the code gate. The executor's test run is the executor's claim; never run a command only an agent
-wrote down, and if `progress-[nnn].md` records a different command, the story is blocked with both
-commands named. Any other gate outcome, or a `FAILED` phase, leaves the story blocked.
+proceeds on and every command in `test_commands` is green when you run it yourself, once, after
+the code gate. The executor's test run is the executor's claim; never run a command that is not
+in `test_commands`, and if `progress-[nnn].md` records a different set, the story is blocked with
+both named. Any other gate outcome, or a `FAILED` phase, leaves the story blocked.
 
 For a finished story, write `pr-body.md` in the context folder and set `status: done`. Its
 sections, in order: Summary, the plan's AC trace table, "Decisions made autonomously" copied
 verbatim from `decisions.md`, "Advisory findings" listing the findings in the `advisory` list of each
 gate's final decision, never worked out by hand, the plan gate's each with the fixer's `fixed` or
 `rejected`, "Unresolved findings" listing the blocking findings of any gate
-that ended `EXHAUSTED`, with their ids, and the test command with its result line. Omit an empty
+that ended `EXHAUSTED`, with their ids, the plan gate's each with the fixer's `fixed` or `rejected`
+and a note that the fix was not reviewed, and each test command with its result line. Omit an empty
 section. A blocked story gets no `pr-body.md`.
 
 ## Rules

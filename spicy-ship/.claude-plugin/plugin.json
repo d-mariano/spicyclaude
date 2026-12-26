@@ -1,7 +1,7 @@
 {
   "name": "spicy-ship",
-  "version": "0.6.0",
-  "description": "Unattended story shipping: ship-it for one story, ship-fleet for a manifest of stories as stacked pull requests in parallel worktrees, phase agents (explore, plan, review, execute, fix), shared review-loop and question-policy contracts, deterministic config resolution and review gating.",
+  "version": "0.8.0",
+  "description": "Unattended story shipping: ship-it for one story, ship-fleet for a manifest of stories, a design-breakdown folder or a Jira epic as stacked pull requests in parallel worktrees, phase agents (explore, plan, review, execute, fix), shared review-loop and question-policy contracts, deterministic config resolution and review gating.",
   "author": {
     "name": "dave",
     "email": "developer.dave@outlook.com"
@@ -12,18 +12,37 @@
     "spicy-review"
   ],
   "userConfig": {
-    "maxReviewRounds": {
+    "planMaxReviewRounds": {
       "type": "number",
-      "title": "Max review rounds",
-      "description": "Reviewer and fixer rounds per gate before the loop reports EXHAUSTED.",
+      "title": "Max plan review rounds",
+      "description": "Reviewer and fixer rounds on the implementation plan before the loop reports EXHAUSTED. Flag: --plan-max-review-rounds.",
+      "default": 1,
+      "min": 1
+    },
+    "codeMaxReviewRounds": {
+      "type": "number",
+      "title": "Max code review rounds",
+      "description": "Reviewer and fixer rounds on the code before the loop reports EXHAUSTED. Flag: --code-max-review-rounds.",
       "default": 3,
       "min": 1
     },
-    "minReviewSeverity": {
+    "minSeverity": {
       "type": "string",
       "title": "Minimum severity that triggers another round",
-      "description": "Findings below this severity are fixed opportunistically but never cause a re-review.",
+      "description": "Findings below this severity never cause a re-review. Flag: --min-severity.",
       "default": "High",
+      "options": [
+        "Critical",
+        "High",
+        "Medium",
+        "Low"
+      ]
+    },
+    "fixFloor": {
+      "type": "string",
+      "title": "Fix floor",
+      "description": "Findings at or above this severity are fixed; it cannot be stricter than the minimum severity. Flag: --fix-floor.",
+      "default": "Medium",
       "options": [
         "Critical",
         "High",
@@ -34,12 +53,31 @@
     "questionMode": {
       "type": "string",
       "title": "Open-question mode",
-      "description": "auto decides and logs; raise asks before continuing.",
+      "description": "auto decides and logs; raise asks before continuing. Flag: --question-mode.",
       "default": "auto",
       "options": [
         "auto",
         "raise"
       ]
+    },
+    "escalate": {
+      "type": "string",
+      "title": "Questions that are always asked",
+      "description": "Comma-separated: irreversible, external, or none. Flag: --escalate.",
+      "default": "irreversible"
+    },
+    "maxParallel": {
+      "type": "number",
+      "title": "Max parallel stories",
+      "description": "Stories a fleet runs at once. Flag: --max-parallel.",
+      "default": 2,
+      "min": 1
+    },
+    "testCommand": {
+      "type": "string",
+      "title": "Test command",
+      "description": "One plain command that runs the tests, for stories that name none. Leave empty and the planner takes the commands from the project's CLAUDE.md and build files. Flag: --test-command.",
+      "default": ""
     }
   }
 }

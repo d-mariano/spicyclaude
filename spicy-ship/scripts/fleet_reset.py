@@ -3,10 +3,12 @@
 
 For every story of the manifest that was started: removes the worktree that holds its branch,
 with whatever is uncommitted in it and the empty worktree-* branch the harness made for it, and
-deletes its saved context ref. Then sets every story
-back to pending without its bookkeeping keys and deletes the ship-config.json beside the
-manifest. Branches are never deleted: the commits on them are the stories' work, and the next
-run numbers its stories past them. Prints what it removed and the branches it left as JSON.
+deletes its saved context ref. Then sets every story back to pending without its bookkeeping
+keys and deletes the ship-config.json beside the manifest. Last, when there is an origin
+remote, deletes the saved contexts there; a failure on origin is reported and leaves the reset
+standing. Branches are never deleted: the commits on them are the stories' work, and the next
+run numbers its stories past them. Prints what it removed and the branches it left, here and
+on origin, as JSON.
 A manifest whose statuses contradict each other is reset all the same. Run from the repository
 root. A manifest that is not a list of stories, and git failures, exit 2.
 """
@@ -17,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from context_store import REF_PREFIX
+from context_store import REF_PREFIX, REMOTE, StoreError, remote_git
 from fleet_plan import BOOKKEEPING_KEYS, FleetError
 
 BRANCH_REF = "refs/heads/"
@@ -44,6 +46,7 @@ def reset(manifest_path, repo="."):
         if "context" in story and _git(repo, "for-each-ref", ref):
             _git(repo, "update-ref", "-d", ref)
             refs.append(ref)
+    contexts = [REF_PREFIX + story["context"] for story in started if "context" in story]
     for story in manifest["stories"]:
         for key in BOOKKEEPING_KEYS:
             story.pop(key, None)
@@ -52,7 +55,35 @@ def reset(manifest_path, repo="."):
     config = path.parent / "ship-config.json"
     config.unlink(missing_ok=True)
     branches = [name for name in names if _git(repo, "for-each-ref", BRANCH_REF + name)]
-    return {"worktrees_removed": worktrees, "context_refs_deleted": refs, "branches_left": branches}
+    return {
+        "worktrees_removed": worktrees,
+        "context_refs_deleted": refs,
+        "branches_left": branches,
+        **_reset_remote(repo, names, contexts),
+    }
+
+
+def _reset_remote(repo, names, contexts):
+    """Delete the contexts on origin; return what was deleted, the branches left and any failures."""
+    done = {"remote_context_refs_deleted": [], "remote_branches_left": [], "remote_failures": []}
+    if not names or REMOTE not in _git(repo, "remote").split():
+        return done
+    try:
+        listed = remote_git(str(repo), "ls-remote", REMOTE)
+    except StoreError as exc:
+        done["remote_failures"].append(str(exc))
+        return done
+    remote = {line.split("\t")[1] for line in listed.splitlines()}
+    done["remote_branches_left"] = [name for name in names if BRANCH_REF + name in remote]
+    for ref in contexts:
+        if ref not in remote:
+            continue
+        try:
+            remote_git(str(repo), "push", "--quiet", "--no-verify", REMOTE, "--delete", ref)
+            done["remote_context_refs_deleted"].append(ref)
+        except StoreError as exc:
+            done["remote_failures"].append(f"{ref}: {exc}")
+    return done
 
 
 def _stories(manifest):
