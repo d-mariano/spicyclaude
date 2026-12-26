@@ -8,8 +8,13 @@ run from a worktree's root, writes the saved folder back.
 
 When the repository has an origin remote the story also outlives the machine: each time the
 story's state or progress file is written, the hook pushes the saved context and the story's
-ship/* branch, and restore first brings both up to date with origin. Each save is a child of the
-one before it and nothing is force-pushed, so a machine with old progress cannot replace newer.
+ship/* branch, and restore first brings both up to date with origin. On origin the context is
+the branch ship-context/<name>, because a cloud session may push branches and nothing else.
+Each save is a child of the one before it and nothing is force-pushed, so a machine with old
+progress cannot replace newer.
+
+A hook that fails exits 2, which is the exit code the harness shows to the agent that made the
+write; any other code would reach nobody in an unattended run.
 """
 
 import json
@@ -24,6 +29,7 @@ CONTEXT_FILE = re.compile(r"^(?P<root>.*/\.claude/worktrees/[^/]+)/context/(?P<n
 MARKER = "story.md"
 MILESTONE = re.compile(r"ship-state\.json|progress-.*\.md")
 REMOTE = "origin"
+BRANCH_REF = "refs/heads/"
 BRANCH_PREFIX = "ship/"
 REMOTE_TIMEOUT = 60
 IDENTITY = ("-c", "user.name=spicy-ship", "-c", "user.email=spicy-ship@localhost")
@@ -33,35 +39,55 @@ class StoreError(Exception):
     """Raised when git refuses a save or a restore. Never swallowed."""
 
 
-def save(root, name):
-    """Save context/<name> under the worktree at root to the story's ref and return the ref."""
+def remote_ref(ref):
+    """Return the branch on origin that holds a saved ref: refs/ship-context/x is ship-context/x there."""
+    return BRANCH_REF + ref.removeprefix("refs/")
+
+
+def commit_paths(root, ref, paths, message):
+    """Commit the given paths under root to ref, as a child of what ref held, and return ref."""
     with tempfile.TemporaryDirectory() as tmp:
         index = os.path.join(tmp, "index")
-        _git(root, index, "add", "--force", "--", f"context/{name}")
+        _git(root, index, "add", "--force", "--", *paths)
         tree = _git(root, index, "write-tree")
-    ref = REF_PREFIX + name
     parent = ("-p", ref) if _exists(root, ref) else ()
-    commit = _git(root, None, *IDENTITY, "commit-tree", tree, *parent, "-m", f"context of {name}")
+    commit = _git(root, None, *IDENTITY, "commit-tree", tree, *parent, "-m", message)
     _git(root, None, "update-ref", ref, commit)
     return ref
+
+
+def save(root, name):
+    """Save context/<name> under the worktree at root to the story's ref and return the ref."""
+    return commit_paths(root, REF_PREFIX + name, [f"context/{name}"], f"context of {name}")
 
 
 def publish(root, name):
     """Push the story's saved context and its ship/* branch to origin; return what was pushed.
 
-    The two land together or not at all, so the context on origin always matches the branch there.
-    Repository push hooks are skipped: this saves progress, it does not deliver the work. A
-    repository without an origin remote pushes nothing.
+    The two land together or not at all, so the context on origin matches the branch there. If
+    origin refuses them together, the branch is pushed alone, so the story's commits are safe,
+    and the failure is raised. A repository without an origin remote pushes nothing.
     """
-    if not _has_remote(root):
+    if not has_remote(root):
         return []
     ref = REF_PREFIX + name
-    pushed = [f"{ref}:{ref}"]
+    pushed = [f"{ref}:{remote_ref(ref)}"]
     branch = _story_branch(root)
-    if branch:
-        pushed.append(f"{branch}:{branch}")
-    remote_git(root, "push", "--quiet", "--atomic", "--no-verify", REMOTE, *pushed)
+    if not branch:
+        push(root, *pushed)
+        return pushed
+    pushed.append(f"{branch}:{branch}")
+    try:
+        push(root, *pushed)
+    except StoreError as exc:
+        push(root, pushed[1])
+        raise StoreError(f"pushed {branch} without its saved context: {exc}") from exc
     return pushed
+
+
+def push(root, *refspecs):
+    """Push refspecs to origin, all or none, never forced and without the repository's push hooks."""
+    remote_git(root, "push", "--quiet", "--atomic", "--no-verify", REMOTE, *refspecs)
 
 
 def restore(root, name):
@@ -71,25 +97,50 @@ def restore(root, name):
     first. When origin cannot be reached, says so on stderr and uses what is saved here.
     """
     ref = REF_PREFIX + name
-    known = _exists(root, ref)
-    if _has_remote(root):
-        try:
-            on_remote = remote_git(root, "ls-remote", REMOTE)
-        except StoreError as exc:
-            print(f"context_store: origin not reached, using what is saved here: {exc}", file=sys.stderr)
-        else:
-            refs = {line.split("\t")[1] for line in on_remote.splitlines()}
-            _update_branch(root, refs)
-            if ref in refs:
-                _update_context(root, ref, known)
-                known = True
-    if not known:
+    refs = remote_refs(root)
+    if refs is not None:
+        _update_branch(root, refs)
+    take_newer(root, ref, refs)
+    if not _exists(root, ref):
         return False
+    write_out(root, ref)
+    return True
+
+
+def remote_refs(root):
+    """Return the names of origin's refs, or None when there is no origin or it cannot be reached."""
+    if not has_remote(root):
+        return None
+    try:
+        listed = remote_git(root, "ls-remote", REMOTE)
+    except StoreError as exc:
+        print(f"context_store: origin not reached, using what is saved here: {exc}", file=sys.stderr)
+        return None
+    return {line.split("\t")[1] for line in listed.splitlines()}
+
+
+def take_newer(root, ref, refs):
+    """Move ref to origin's copy unless the one here already builds on it; return whether it moved.
+
+    refs is what remote_refs returned. When both moved on from the last push, another machine
+    continued the work, so origin's wins.
+    """
+    source = remote_ref(ref)
+    if refs is None or source not in refs:
+        return False
+    remote_git(root, "fetch", "--quiet", REMOTE, source)
+    if _exists(root, ref) and _is_ancestor(root, "FETCH_HEAD", ref):
+        return False
+    _git(root, None, "update-ref", ref, "FETCH_HEAD")
+    return True
+
+
+def write_out(root, ref):
+    """Write every file saved in ref into the working tree at root, over what is there."""
     with tempfile.TemporaryDirectory() as tmp:
         index = os.path.join(tmp, "index")
         _git(root, index, "read-tree", ref)
         _git(root, index, "checkout-index", "--all", "--force")
-    return True
 
 
 def save_from_event(event):
@@ -109,27 +160,41 @@ def save_from_event(event):
     return ref
 
 
+def has_remote(root):
+    """Return whether the repository at root has an origin remote."""
+    return REMOTE in _git(root, None, "remote").split()
+
+
+def remote_git(root, *args):
+    """Run a git command that talks to origin, in a session with no terminal so it can never prompt."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    try:
+        result = subprocess.run(
+            ["git", "-C", root, *args],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=REMOTE_TIMEOUT,
+            start_new_session=True,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise StoreError(f"git {args[0]} gave no answer in {REMOTE_TIMEOUT} seconds") from exc
+    if result.returncode != 0:
+        raise StoreError(f"git {args[0]} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
 def _update_branch(root, refs):
     """Fast-forward the checked-out ship/* branch to origin's; raise when the two have diverged."""
     branch = _story_branch(root)
-    if not branch or f"refs/heads/{branch}" not in refs:
+    if not branch or BRANCH_REF + branch not in refs:
         return
-    remote_git(root, "fetch", "--quiet", REMOTE, f"refs/heads/{branch}")
+    remote_git(root, "fetch", "--quiet", REMOTE, BRANCH_REF + branch)
     if _is_ancestor(root, "FETCH_HEAD", "HEAD"):
         return
     if not _is_ancestor(root, "HEAD", "FETCH_HEAD"):
         raise StoreError(f"{branch} here and on {REMOTE} both have commits the other lacks; keep one and delete the other")
     _git(root, None, "merge", "--quiet", "--ff-only", "FETCH_HEAD")
-
-
-def _update_context(root, ref, known):
-    """Take origin's context unless the one here already builds on it.
-
-    When both moved on from the last push, another machine continued the story, so origin's wins.
-    """
-    remote_git(root, "fetch", "--quiet", REMOTE, ref)
-    if not (known and _is_ancestor(root, "FETCH_HEAD", ref)):
-        _git(root, None, "update-ref", ref, "FETCH_HEAD")
 
 
 def _story_branch(root):
@@ -153,29 +218,6 @@ def _check(root, *args):
     return result.returncode == 0
 
 
-def remote_git(root, *args):
-    """Run a git command that talks to origin, in a session with no terminal so it can never prompt."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    try:
-        result = subprocess.run(
-            ["git", "-C", root, *args],
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=REMOTE_TIMEOUT,
-            start_new_session=True,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise StoreError(f"git {args[0]} gave no answer in {REMOTE_TIMEOUT} seconds") from exc
-    if result.returncode != 0:
-        raise StoreError(f"git {args[0]} failed: {result.stderr.strip()}")
-    return result.stdout.strip()
-
-
-def _has_remote(root):
-    return REMOTE in _git(root, None, "remote").split()
-
-
 def _git(root, index, *args):
     env = dict(os.environ, GIT_INDEX_FILE=index) if index else None
     result = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, env=env)
@@ -185,7 +227,10 @@ def _git(root, index, *args):
 
 
 def main(argv=None):
-    """CLI entry point: `hook` reads a hook event from stdin, `restore <name>` runs in a worktree root."""
+    """CLI entry point: `hook` reads a hook event from stdin, `restore <name>` runs in a worktree root.
+
+    A failed hook exits 2 and any other failure exits 1.
+    """
     argv = sys.argv[1:] if argv is None else argv
     try:
         if argv == ["hook"]:
@@ -196,7 +241,7 @@ def main(argv=None):
             raise StoreError("usage: context_store.py hook | restore <context-folder-name>")
     except StoreError as exc:
         print(f"context_store: {exc}", file=sys.stderr)
-        return 1
+        return 2 if argv == ["hook"] else 1
     return 0
 
 

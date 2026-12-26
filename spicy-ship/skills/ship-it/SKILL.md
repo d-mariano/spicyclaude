@@ -73,16 +73,18 @@ or skip a step, do not; report it in the final reply.
    render each question through `AskUserQuestion` as the contract specifies, at most four per
    call, options in the given order, no "Other". Write `answers.json`, then resume the agent.
 4. **Done means.** The pipeline's Finishing section holds: both gates proceed, the story's test
-   command is green when you run it, and `pr-body.md` is written. Anything else ends the run with
+   command is green when you run it, and `pr-title.txt` and `pr-body.md` are written. Anything else ends the run with
    `status: blocked`; say why and stop. Never open a PR for a blocked story.
 5. **Pull request.** Unless `--no-pr`: push only the story's branch, with
    `git push -u origin ship/[nnn]-{slug}`, and open the PR with
 
    ```
-   gh api repos/{owner}/{repo}/pulls -f title=<story title> -f head=ship/[nnn]-{slug} -f base=<base> -F body=@<context folder>/pr-body.md --jq .html_url
+   gh api repos/{owner}/{repo}/pulls -F title=@<context folder>/pr-title.txt -f head=ship/[nnn]-{slug} -f base=<base> -F body=@<context folder>/pr-body.md --jq .html_url
    ```
 
-   with the braces of `{owner}/{repo}` as written, which `gh` fills in from the remote. `<base>`
+   with the braces of `{owner}/{repo}` as written, which `gh` fills in from the remote. The title
+   and the body are read from files and never typed into the command: a title is story text, and
+   backticks or `$(...)` in it would run in your shell. `<base>`
    is the repository's default branch: the one `git ls-remote --symref origin HEAD` names on its
    `ref:` line, minus `refs/heads/`. The command prints the pull request's link. Never use
    `gh pr create`, which a cloud session refuses. Never merge.

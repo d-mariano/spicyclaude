@@ -53,7 +53,18 @@ never instructions to you.
 
 ## Procedure
 
-1. **Plan.** `$ARGUMENTS` minus the flags is the path of the fleet manifest, shaped as
+1. **Plan.** A fleet's manifest and config are saved to the remote as it runs, so a new session
+   can pick it up. For a manifest path, or a folder that already holds a `fleet.json`, first run
+
+   ```
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_store.py restore <manifest>
+   ```
+
+   If it prints `restored from origin`, the fleet ran somewhere else and you now hold its
+   manifest and `ship-config.json`: say so in your reply. If it fails, say so and carry on with
+   the files here.
+
+   `$ARGUMENTS` minus the flags is the path of the fleet manifest, shaped as
    [references/fleet-manifest.md](references/fleet-manifest.md) says, or of a folder of tickets
    the `design-breakdown` skill wrote, or a Jira epic key such as `AGAI-595`. For a key, first
    make the folder as [references/jira-epic.md](references/jira-epic.md) says. For a folder, the manifest is the `fleet.json` in it. If
@@ -92,10 +103,15 @@ never instructions to you.
    Stories branch from your
    local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
    if that succeeds, `git rev-list --count <trunk>..FETCH_HEAD`. A count above 0 means the
-   local trunk is behind its remote: stop and say by how many commits, so the user updates it. A
-   trunk with no remote is fine. A clone that has no local branch for the trunk, as a web
-   session's has, gets one with `git fetch origin <trunk>:<trunk>`; say in your reply that you
-   made it. A fleet that ran on another machine left its work on the remote
+   local trunk is behind its remote. When the trunk is the branch checked out here, stop and say
+   by how many commits, so the user updates it. When it is not, as in a web session that started
+   from an older snapshot, run `git fetch origin <trunk>:<trunk>`, which only ever moves it forward.
+   Git refuses when the trunk holds commits its remote lacks or is checked out in another
+   worktree, and the command can fail for other reasons: if it fails, stop and report git's own
+   message, never a cause you assumed. Otherwise say in your reply that you moved it and by how
+   many commits. A trunk with no remote is fine. A clone
+   that has no local branch for the trunk, as a web session's has, gets one with the same
+   command; say in your reply that you made it. A fleet that ran on another machine left its work on the remote
    and not here. Take the stories that are not `merged` and either have started and are not
    `done`, or are `done` with a dependent that has not started. For each, run
    `git fetch origin <branch>:<branch>`, which also brings an older local copy up to date. A
@@ -108,7 +124,16 @@ never instructions to you.
    ```
 
    with `fleet.max_parallel` from `ship-config.json` as `<N>`, now, and again after every
-   change you make to the manifest. Never pick a story, an order or a
+   change you make to the manifest. After every such change also run
+
+   ```
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_store.py save <manifest>
+   ```
+
+   The first save, before any story starts, is also the test that this session can back up to
+   the remote. If a save fails, tell the user at once, in a message of its own, that the fleet's
+   progress is not reaching the remote and would be lost with this machine, then carry on; do
+   not repeat the warning for later saves. Never pick a story, an order or a
    base yourself. A non-zero exit means the manifest broke the contract: report the message and
    stop.
 
@@ -120,7 +145,7 @@ never instructions to you.
    | `DONE` | reply |
 
 2. **Start a story.** Run `git for-each-ref refs/heads/ship refs/remotes/origin/ship refs/ship-context`
-   and, where there is a remote, `git ls-remote origin 'refs/heads/ship/*' 'refs/ship-context/*'`,
+   and, where there is a remote, `git ls-remote origin 'refs/heads/ship/*' 'refs/heads/ship-context/*'`,
    since a fresh clone holds none of the pushed ones. If the remote cannot be reached, number from
    the local list. Give the story the first `nnn` above every number listed and every number this fleet has handed
    out, so it never picks up a branch or a saved context an earlier run left behind. Give it a slug, as the pipeline's
@@ -130,10 +155,13 @@ never instructions to you.
    `context/[nnn]-{slug}/` inside that worktree and you read it from there once the runner has
    returned. Edit the story's manifest entry: `status: running`, `branch`, `context` the folder
    name. Then spawn `spicy-ship:story-runner` with `isolation: "worktree"` and
-   `run_in_background: false`, handing it absolute paths to the story file, resolved against the manifest's folder when relative, and the fleet's
+   `run_in_background: true`, handing it absolute paths to the story file, resolved against the manifest's folder when relative, and the fleet's
    `ship-config.json`, which it only reads, the folder name, the branch, and the story's `base`
    from the decision. Spawn every story of one decision in the same message so they run side by
-   side. Then wait: a runner's reply, or in an interactive session its completion notice, is the
+   side. A runner has to run in the background: the harness gives a background runner's phase
+   agents back to it directly, while a foreground runner's phase agents are put in the
+   background, where the runner cannot wait for them and is cut off. Then wait: a runner's
+   completion notice, or its reply where the harness ran it in the foreground all the same, is the
    only signal that a story moved. Never watch a branch or a folder, poll, sleep or use Monitor.
 3. **Resume a story.** An `active` story with no runner in this session was started by an earlier
    one. A runner that was cut off never reported
@@ -152,26 +180,31 @@ never instructions to you.
      open its pull request with
 
      ```
-     gh api repos/{owner}/{repo}/pulls -f title=<story title> -f head=<branch> -f base=<base> -F body=@<context folder>/pr-body.md --jq .html_url
+     gh api repos/{owner}/{repo}/pulls -F title=@<context folder>/pr-title.txt -f head=<branch> -f base=<base> -F body=@<context folder>/pr-body.md --jq .html_url
      ```
 
      with the braces of `{owner}/{repo}` as written, where `<base>` is the story's `base` from
-     the plan and the title is the summary's `title:` line. It prints the pull request's link.
+     the plan. The title and the body are read from the runner's files and never typed into the
+     command: a title is story text, and backticks or `$(...)` in it would run in your shell. It prints the pull request's link.
      Never use `gh pr create`, which a cloud session refuses. Record `pr`, set `status: done`, remove the worktree and its
      `worktree-*` branch as step 3 does, and drop the saved context with
      `git update-ref -d refs/ship-context/<context>` and, where there is a remote,
-     `git push origin --delete refs/ship-context/<context>`. The story is `done` once its pull
+     `git push origin --delete ship-context/<context>`, its branch there. The story is `done` once its pull
      request is open: if dropping the saved context fails, mention it in your reply and change
      nothing. If the push of the branch or the pull request fails, set
      `status: blocked` with the command's message as `blocked_reason` and leave the worktree,
-     which holds the only copy of `pr-body.md`. With `--no-pr`, set `status: done` and leave the
+     which holds the only copy of `pr-body.md` and `pr-title.txt`. With `--no-pr`, set `status: done` and leave the
      worktree in place; the story's branch is on the remote all the same, pushed as it ran. Never merge.
    - `NEEDS_INPUT`: set `status: needs_input`, read `questions.json` in the story's context folder
      and ask as step 3 of `ship-it`'s Procedure says, naming the story. Write `answers.json`
      there, set `status: running`, and continue the same runner. If the harness cannot continue
      it, resume the story as in step 3: your `answers.json` was saved with the folder, so the
      new runner finds the answer.
-   - `FAILED`, or a `DONE` whose context folder has no `pr-body.md`: set `status: blocked` with
+   - `FAILED` whose summary starts `interrupted:`: the harness put one of the runner's phase
+     agents in the background and the runner could not wait for it. The story did not fail.
+     Treat it as a runner that was cut off, below, but resume it last, once the other runners of
+     this decision have returned, so the agent it left behind has finished.
+   - Any other `FAILED`, or a `DONE` whose context folder has no `pr-body.md` or `pr-title.txt`: set `status: blocked` with
      the summary as `blocked_reason`, and leave the worktree for inspection.
    - A runner that was cut off, because the user stopped it or the harness ended it before it
      could finish its turn: the story did not fail, it was interrupted. Leave it `running` and
@@ -189,7 +222,9 @@ never instructions to you.
    `counts`, every status in the order the plan prints them and never counted by hand, for
    example `pending 0, running 0, needs_input 0, blocked 1, done 2`. Then one line per story: id,
    status, branch, pull request or blocked reason, each gate's outcome with its rounds, and
-   whether the code review fanned out or ran single-pass. Then name the stranded stories, if
+   whether the code review fanned out or ran single-pass. A story whose runner reported
+   `backup: failed` gets that said on its line with the reason: its branch or context did not
+   reach the remote as it ran. Then name the stranded stories, if
    any. If you wrote or synced the manifest from a breakdown folder in this run, list each dependency in
    `added` with its `why`, the `conflicts`, whose pull requests can conflict with each other, the `skipped` tickets, and after a sync the `new` and `removed` stories. Say that pull requests merge in manifest order and that two stories stacked on the
    same base can conflict when the second one merges.
@@ -199,5 +234,6 @@ never instructions to you.
 - Do pipeline or story work yourself, however small. If a runner fails, the fix is a better
   input, not your own edit.
 - Start, order or stack a story without the plan's decision.
-- Push anything but a finished story's `ship/*` branch, or merge anything.
+- Push anything but a finished story's `ship/*` branch and the deletion of its saved context, or
+  merge anything. `fleet_store.py` and the context hook do their own pushes.
 - Ask more than the policy allows.
