@@ -1,6 +1,6 @@
 {
   "name": "spicy-ship",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "description": "Unattended story shipping: ship-it for one story, ship-fleet for a manifest of stories, a design-breakdown folder or a Jira epic as stacked pull requests in parallel worktrees, phase agents (explore, plan, review, execute, fix), shared review-loop and question-policy contracts, deterministic config resolution and review gating.",
   "author": {
     "name": "dave",

@@ -5,8 +5,8 @@ For every story of the manifest that was started: removes the worktree that hold
 with whatever is uncommitted in it and the empty worktree-* branch the harness made for it, and
 deletes its saved context ref. Then sets every story back to pending without its bookkeeping
 keys and deletes the ship-config.json beside the manifest. Last, when there is an origin
-remote, deletes the saved contexts there; a failure on origin is reported and leaves the reset
-standing. Branches are never deleted: the commits on them are the stories' work, and the next
+remote, saves the reset manifest there and deletes the saved contexts' branches; a failure on
+origin is reported and leaves the reset standing. Story branches are never deleted: the commits on them are the stories' work, and the next
 run numbers its stories past them. Prints what it removed and the branches it left, here and
 on origin, as JSON.
 A manifest whose statuses contradict each other is reset all the same. Run from the repository
@@ -19,7 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from context_store import REF_PREFIX, REMOTE, StoreError, remote_git
+import fleet_store
+from context_store import REF_PREFIX, REMOTE, StoreError, remote_git, remote_ref
 from fleet_plan import BOOKKEEPING_KEYS, FleetError
 
 BRANCH_REF = "refs/heads/"
@@ -59,15 +60,22 @@ def reset(manifest_path, repo="."):
         "worktrees_removed": worktrees,
         "context_refs_deleted": refs,
         "branches_left": branches,
-        **_reset_remote(repo, names, contexts),
+        **_reset_remote(repo, path, names, contexts),
     }
 
 
-def _reset_remote(repo, names, contexts):
-    """Delete the contexts on origin; return what was deleted, the branches left and any failures."""
+def _reset_remote(repo, path, names, contexts):
+    """Save the reset manifest to origin and delete the contexts there.
+
+    Returns what was deleted, the story branches left and any failures.
+    """
     done = {"remote_context_refs_deleted": [], "remote_branches_left": [], "remote_failures": []}
     if not names or REMOTE not in _git(repo, "remote").split():
         return done
+    try:
+        fleet_store.save(path, repo)
+    except StoreError as exc:
+        done["remote_failures"].append(f"fleet state: {exc}")
     try:
         listed = remote_git(str(repo), "ls-remote", REMOTE)
     except StoreError as exc:
@@ -76,10 +84,10 @@ def _reset_remote(repo, names, contexts):
     remote = {line.split("\t")[1] for line in listed.splitlines()}
     done["remote_branches_left"] = [name for name in names if BRANCH_REF + name in remote]
     for ref in contexts:
-        if ref not in remote:
+        if remote_ref(ref) not in remote:
             continue
         try:
-            remote_git(str(repo), "push", "--quiet", "--no-verify", REMOTE, "--delete", ref)
+            remote_git(str(repo), "push", "--quiet", "--no-verify", REMOTE, "--delete", remote_ref(ref))
             done["remote_context_refs_deleted"].append(ref)
         except StoreError as exc:
             done["remote_failures"].append(f"{ref}: {exc}")

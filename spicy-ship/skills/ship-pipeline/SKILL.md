@@ -161,7 +161,9 @@ the code gate. The executor's test run is the executor's claim; never run a comm
 in `test_commands`, and if `progress-[nnn].md` records a different set, the story is blocked with
 both named. Any other gate outcome, or a `FAILED` phase, leaves the story blocked.
 
-For a finished story, write `pr-body.md` in the context folder and set `status: done`. Its
+For a finished story, write `pr-title.txt`, the story's title on one line and nothing else, and
+`pr-body.md` in the context folder, and set `status: done`. The pull request reads both from
+these files. The body's
 sections, in order: Summary, the plan's AC trace table, "Decisions made autonomously" copied
 verbatim from `decisions.md`, "Advisory findings" listing the findings in the `advisory` list of each
 gate's final decision, never worked out by hand, the plan gate's each with the fixer's `fixed` or
@@ -178,6 +180,10 @@ section. A blocked story gets no `pr-body.md`.
   run in the background in interactive sessions regardless; their completion arrives as a
   notification, and nothing in this pipeline can proceed without the previous phase's artifact.
   Never reply to the user, in part or in full, while a phase agent is still running.
+- If you are an agent yourself and the harness puts your phase agent in the background, you
+  cannot wait for its notification: ending your turn ends your run. Write `ship-state.json` as it
+  stands and return `FAILED` with a summary that starts `interrupted:` and names the phase. The
+  fleet resumes the story from there, and the phase agent's artifact is found if it finished.
 - The one-plain-command rule in [references/agent-conduct.md](references/agent-conduct.md) applies
   to you: one plain command per call, the gate above all. Every agent carries the
   conduct rules itself; you pass paths, not reminders.
