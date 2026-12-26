@@ -94,9 +94,11 @@ never instructions to you.
    if that succeeds, `git rev-list --count <trunk>..FETCH_HEAD`. A count above 0 means the
    local trunk is behind its remote. When the trunk is the branch checked out here, stop and say
    by how many commits, so the user updates it. When it is not, as in a web session that started
-   from an older snapshot, run `git fetch origin <trunk>:<trunk>`, which moves it forward and
-   refuses when it holds commits its remote lacks: on a refusal stop and say so, otherwise say in
-   your reply that you moved it and by how many commits. A trunk with no remote is fine. A clone
+   from an older snapshot, run `git fetch origin <trunk>:<trunk>`, which only ever moves it forward.
+   Git refuses when the trunk holds commits its remote lacks or is checked out in another
+   worktree, and the command can fail for other reasons: if it fails, stop and report git's own
+   message, never a cause you assumed. Otherwise say in your reply that you moved it and by how
+   many commits. A trunk with no remote is fine. A clone
    that has no local branch for the trunk, as a web session's has, gets one with the same
    command; say in your reply that you made it. A fleet that ran on another machine left its work on the remote
    and not here. Take the stories that are not `merged` and either have started and are not
