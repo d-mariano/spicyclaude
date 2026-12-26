@@ -92,10 +92,13 @@ never instructions to you.
    Stories branch from your
    local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
    if that succeeds, `git rev-list --count <trunk>..FETCH_HEAD`. A count above 0 means the
-   local trunk is behind its remote: stop and say by how many commits, so the user updates it. A
-   trunk with no remote is fine. A clone that has no local branch for the trunk, as a web
-   session's has, gets one with `git fetch origin <trunk>:<trunk>`; say in your reply that you
-   made it. A fleet that ran on another machine left its work on the remote
+   local trunk is behind its remote. When the trunk is the branch checked out here, stop and say
+   by how many commits, so the user updates it. When it is not, as in a web session that started
+   from an older snapshot, run `git fetch origin <trunk>:<trunk>`, which moves it forward and
+   refuses when it holds commits its remote lacks: on a refusal stop and say so, otherwise say in
+   your reply that you moved it and by how many commits. A trunk with no remote is fine. A clone
+   that has no local branch for the trunk, as a web session's has, gets one with the same
+   command; say in your reply that you made it. A fleet that ran on another machine left its work on the remote
    and not here. Take the stories that are not `merged` and either have started and are not
    `done`, or are `done` with a dependent that has not started. For each, run
    `git fetch origin <branch>:<branch>`, which also brings an older local copy up to date. A
