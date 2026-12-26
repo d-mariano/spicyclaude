@@ -3,7 +3,7 @@ name: ship-it
 description: Implement one well-defined story end to end without supervision: explore, plan, plan review loop, execute, code review loop, pull request. Use when the user says ship it, ship this story, or implement this story unattended.
 argument-hint: "<story-file | story text> [--plan-max-review-rounds=N] [--code-max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--test-command=<command>] [--no-pr] [--resume <context-folder>]"
 disable-model-invocation: true
-allowed-tools: Bash(git *) Bash(gh pr create *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
+allowed-tools: Bash(git *) Bash(gh api repos/{owner}/{repo}/pulls*) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
 
 # Ship it
@@ -77,7 +77,15 @@ or skip a step, do not; report it in the final reply.
    `status: blocked`; say why and stop. Never open a PR for a blocked story.
 5. **Pull request.** Unless `--no-pr`: push only the story's branch, with
    `git push -u origin ship/[nnn]-{slug}`, and open the PR with
-   `gh pr create --title <story title> --body-file <context folder>/pr-body.md`. Never merge.
+
+   ```
+   gh api repos/{owner}/{repo}/pulls -f title=<story title> -f head=ship/[nnn]-{slug} -f base=<base> -F body=@<context folder>/pr-body.md --jq .html_url
+   ```
+
+   with the braces of `{owner}/{repo}` as written, which `gh` fills in from the remote. `<base>`
+   is the repository's default branch: the one `git ls-remote --symref origin HEAD` names on its
+   `ref:` line, minus `refs/heads/`. The command prints the pull request's link. Never use
+   `gh pr create`, which a cloud session refuses. Never merge.
 6. **Reply.** At most fifteen lines: status, PR link or blocked reason, rounds used per gate with
    their outcomes, whether the code review fanned out or ran single-pass, open decisions count,
    and the test result line. Any code-reviewer envelope in `envelopes.jsonl` whose `summary`

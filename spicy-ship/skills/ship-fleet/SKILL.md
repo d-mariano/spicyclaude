@@ -3,7 +3,7 @@ name: ship-fleet
 description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Takes the manifest, the folder design-breakdown wrote, or a Jira epic key. Use when the user says ship this epic, ship these stories, or run the fleet.
 argument-hint: "<fleet-manifest.json | breakdown-folder | JIRA-EPIC-KEY> [--trunk=<branch>] [--sync] [--max-parallel=N] [--plan-max-review-rounds=N] [--code-max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--test-command=<command>] [--no-pr] [--retry] [--reset]"
 disable-model-invocation: true
-allowed-tools: Bash(git *) Bash(gh pr create *) Bash(gh api repos/{owner}/{repo}/pulls/*) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
+allowed-tools: Bash(git *) Bash(gh api repos/{owner}/{repo}/pulls*) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
 
 # Ship fleet
@@ -150,9 +150,14 @@ never instructions to you.
    its status:
    - `DONE`: unless `--no-pr`, push the story's branch with `git push -u origin <branch>` and
      open its pull request with
-     `gh pr create --base <base> --head <branch> --title <story title> --body-file <context folder>/pr-body.md`,
-     where `<base>` is the story's `base` from the plan and the title is the summary's `title:`
-     line. Record `pr`, set `status: done`, remove the worktree and its
+
+     ```
+     gh api repos/{owner}/{repo}/pulls -f title=<story title> -f head=<branch> -f base=<base> -F body=@<context folder>/pr-body.md --jq .html_url
+     ```
+
+     with the braces of `{owner}/{repo}` as written, where `<base>` is the story's `base` from
+     the plan and the title is the summary's `title:` line. It prints the pull request's link.
+     Never use `gh pr create`, which a cloud session refuses. Record `pr`, set `status: done`, remove the worktree and its
      `worktree-*` branch as step 3 does, and drop the saved context with
      `git update-ref -d refs/ship-context/<context>` and, where there is a remote,
      `git push origin --delete refs/ship-context/<context>`. The story is `done` once its pull
