@@ -73,10 +73,10 @@ python3 -m unittest discover -s spicy-ship/scripts/tests -t spicy-ship/scripts
 Phase agents follow the [conduct rules](skills/ship-pipeline/references/agent-conduct.md) for the shell and the file tools. They also load the craft skills by name, and the explorer and planner fetch from the web. Pre-approve that surface and nothing stalls on a prompt:
 
 ```json
-{"permissions": {"allow": ["Bash(git *)", "Bash(python3 *)", "Bash(gh pr create *)", "Bash(gh api repos/{owner}/{repo}/pulls/*)", "Edit", "Write", "Skill", "WebSearch", "WebFetch"]}}
+{"permissions": {"allow": ["Bash(git *)", "Bash(python3 *)", "Bash(gh api repos/{owner}/{repo}/pulls*)", "Edit", "Write", "Skill", "WebSearch", "WebFetch"]}}
 ```
 
-Add the project's own test runner if it is not `python3`; the conduct file lists what stops matching these rules. `Bash(gh pr create *)` is for the pull request step; the `gh api` rule lets a resumed fleet see which pull requests were merged. Leave both out if you always pass `--no-pr`.
+Add the project's own test runner if it is not `python3`; the conduct file lists what stops matching these rules. The `gh api` rule is for opening pull requests, through GitHub's REST API so that it works in a cloud session too, and for a resumed fleet to see which were merged. Leave it out if you always pass `--no-pr`.
 
 Know what you are approving: `Bash(python3 *)` admits `python3 -c` and `Bash(git *)` admits `git -c core.fsmonitor=<cmd>`, so together they are an unrestricted shell for any agent that holds them. The agents treat everything they read as data rather than instructions, and the explorer and planner fetch from the web, so that guard is doing real work. Run unattended only on repositories and stories you trust.
 
