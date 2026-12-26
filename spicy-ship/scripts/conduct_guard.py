@@ -9,6 +9,7 @@ AGENT_PREFIX = "spicy-ship:"
 OPERATORS = ";|&<>\n"
 SUBSTITUTIONS = ("$(", "`")
 FORBIDDEN_PROGRAMS = ("cd", "ls", "cat", "head", "tail", "find", "grep", "sed", "awk", "tee")
+GIT_OPTIONS_WITH_VALUE = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 ADVICE = (
     "Run one plain command per Bash call. Read with Read, Grep and Glob, and change files with "
@@ -20,7 +21,7 @@ def violation(command):
     """Return why a shell command breaks the conduct rules, or None when it is one plain command."""
     words = [word for word in command.split() if not ASSIGNMENT.match(word)]
     program = words[0].rsplit("/", 1)[-1] if words else ""
-    if program == "git" and words[1:2] == ["grep"]:
+    if program == "git" and _git_subcommand(words[1:]) == "grep":
         program = "git grep"
     if program in FORBIDDEN_PROGRAMS or program == "git grep":
         return f"`{program}` is not allowed in the shell"
@@ -41,6 +42,17 @@ def violation(command):
             elif quote == char:
                 quote = None
         index += 1
+    return None
+
+
+def _git_subcommand(words):
+    """Return git's subcommand, passing over the options git takes before it."""
+    words = iter(words)
+    for word in words:
+        if word in GIT_OPTIONS_WITH_VALUE:
+            next(words, None)
+        elif not word.startswith("-"):
+            return word
     return None
 
 

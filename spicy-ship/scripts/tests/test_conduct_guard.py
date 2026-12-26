@@ -79,6 +79,8 @@ class ViolationTest(unittest.TestCase):
             "X=1 ls .": "ls",
             "A=1 B=2 /usr/bin/grep x": "grep",
             "git grep counts": "git grep",
+            "git -C /repo grep counts": "git grep",
+            "git --no-pager -c core.pager=cat grep counts": "git grep",
         }
         for command, program in commands.items():
             with self.subTest(command):
