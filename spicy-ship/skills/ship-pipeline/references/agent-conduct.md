@@ -25,3 +25,11 @@ outright; when it does, make the call again the plain way.
 You cannot ask the user. Apply the question policy, `../../question-policy/SKILL.md` relative to
 this file, for the `questions.mode` in the story's `ship-config.json`; it also defines the envelope
 every reply ends with, and what counts as a question at all.
+
+A protected file, such as a `CLAUDE.md`, is one you never edit; the same policy says what to do instead.
+
+## Reply file
+
+Your reply can be lost when the harness ends the agent that started you. So the last thing you do before you
+reply is Write the return envelope, the JSON alone, to the reply file your instructions name, in
+the story's context folder, replacing an earlier one. Its presence is what says you finished.

@@ -21,9 +21,11 @@ three-digit number under `/context/`; `slug` is kebab-case from the story title,
 | `decisions.md` | every agent, append-only | one line per autonomous decision; copied into the PR body |
 | `pr-title.txt` | orchestrator | the pull request title, one line, written when the story finishes |
 | `pr-body.md` | orchestrator | the pull request description, written when the story finishes |
+| `protected-edits.json` | executor or fixer | edits to protected files, waiting for the user's approval |
+| `reply-<phase>.json` | each phase agent | its return envelope, written as its last step. `<phase>` is `explorer`, `planner`, `executor`, or in a review loop `plan-review-r{n}`, `plan-fixes-r{n}`, `code-review-r{n}`, `code-fixes-r{n}` |
 | `answers.json` | orchestrator | the user's answers, keyed by `<phase>:<id>`, accumulated across the story |
 
 `nnn` inside file names matches the folder. Rounds start at 1. Research, `pr-title.txt`, `pr-body.md` and every
 review and fixes JSON are write-once. The plan and `progress-[nnn].md` are updated in place, `decisions.md`,
-`envelopes.jsonl` and `answers.json` only grow, and `ship-state.json` and `questions.json` are replaced. Nothing is
+`envelopes.jsonl` and `answers.json` only grow, and `ship-state.json`, `questions.json`, `protected-edits.json` and the reply files are replaced. Nothing is
 deleted.

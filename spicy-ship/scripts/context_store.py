@@ -7,7 +7,7 @@ refs/ship-context/<name> each time a file in it is written. `context_store.py re
 run from a worktree's root, writes the saved folder back.
 
 When the repository has an origin remote the story also outlives the machine: each time the
-story's state or progress file is written, the hook pushes the saved context and the story's
+story's state, progress or a reply file is written, the hook pushes the saved context and the story's
 ship/* branch, and restore first brings both up to date with origin. On origin the context is
 the branch ship-context/<name>, because a cloud session may push branches and nothing else.
 Each save is a child of the one before it and nothing is force-pushed, so a machine with old
@@ -27,7 +27,7 @@ import tempfile
 REF_PREFIX = "refs/ship-context/"
 CONTEXT_FILE = re.compile(r"^(?P<root>.*/\.claude/worktrees/[^/]+)/context/(?P<name>[^/]+)/.+")
 MARKER = "story.md"
-MILESTONE = re.compile(r"ship-state\.json|progress-.*\.md")
+MILESTONE = re.compile(r"ship-state\.json|progress-.*\.md|reply-.*\.json")
 REMOTE = "origin"
 BRANCH_REF = "refs/heads/"
 BRANCH_PREFIX = "ship/"
@@ -155,8 +155,8 @@ def save_from_event(event):
     """Save the story context folder a Write or Edit hook event touched and return its ref.
 
     Any other file returns None: one outside a worktree's context/<name>/, or in a folder
-    that holds no story.md and so is not a story's context. A write of the story's state or
-    progress file also publishes the story.
+    that holds no story.md and so is not a story's context. A write of the story's state,
+    progress or a reply file also publishes the story.
     """
     path = event.get("tool_input", {}).get("file_path") or ""
     match = CONTEXT_FILE.match(path)

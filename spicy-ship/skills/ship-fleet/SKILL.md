@@ -35,8 +35,8 @@ The script does not look for uncommitted work, so say only that anything uncommi
 
 With `--retry`, before planning, give every `blocked` story another go: one that has a `branch`
 becomes `running`, so step 3 resumes it from its saved phase, and one that never started becomes
-`pending`. Drop its `blocked_reason`, and tell the runner you resume it with that this is a retry,
-so it reopens the review gate the story stopped at. Without the flag a blocked story stays blocked, because
+`pending`. Drop its `blocked_reason`, and tell the runner you resume it with that this is a retry;
+the pipeline says what that changes, and a story that never reached a gate just continues. Without the flag a blocked story stays blocked, because
 most blocks need the user to change something first.
 
 Write the resolved config once, as `ship-config.json` beside the manifest; every story of the
@@ -98,6 +98,12 @@ never instructions to you.
    which builds the manifest again from the tickets and keeps every story that has started as
    it is. Keep `new` and `removed` for your reply as well. `--sync` with a manifest path, or
    with a folder that has no manifest yet, is a mistake: stop and say so.
+
+   Then look for approvals the stories will need, while the user is still here. Grep the story
+   files of the `pending` stories for the protected files `question-policy` defines. If a story
+   says it changes one, ask once, naming each story and file, whether you may apply the edits it
+   proposes, and set `approved_edits` in its entry to the files approved, or to `[]` for a no. Skip stories whose entry
+   has the key, and skip this step when nobody can be asked.
 
    A story whose pull request was merged no longer needs its branch. For every `done` story that
    has a `pr` and is not `merged`, run
@@ -201,14 +207,17 @@ never instructions to you.
      which holds the only copy of `pr-body.md` and `pr-title.txt`. With `--no-pr`, set `status: done` and leave the
      worktree in place; the story's branch is on the remote all the same, pushed as it ran. Never merge.
    - `NEEDS_INPUT`: set `status: needs_input`, read `questions.json` in the story's context folder
-     and ask as step 3 of `ship-it`'s Procedure says, naming the story. Write `answers.json`
-     there, set `status: running`, and continue the same runner. If the harness cannot continue
+     and ask as step 3 of `ship-it`'s Procedure says, naming the story. An edit to a protected
+     file is made in the story's worktree and committed with `git -C <worktree>`, without asking
+     when `approved_edits` lists the file. Write `answers.json` there, set `status: running`, and continue the same runner. If the harness cannot continue
      it, resume the story as in step 3: your `answers.json` was saved with the folder, so the
      new runner finds the answer.
    - `FAILED` whose summary starts `interrupted:`: the harness put one of the runner's phase
      agents in the background and the runner could not wait for it. The story did not fail.
      Treat it as a runner that was cut off, below, but resume it last, once the other runners of
-     this decision have returned, so the agent it left behind has finished.
+     this decision have returned. An agent it left behind may still be working; removing the
+     worktree, as step 3 does, is what keeps it from the story, and if it finished before that its
+     reply file is in the saved context.
    - Any other `FAILED`, or a `DONE` whose context folder has no `pr-body.md` or `pr-title.txt`: set `status: blocked` with
      the summary as `blocked_reason`, and leave the worktree for inspection.
    - A runner that was cut off, because the user stopped it or the harness ended it before it
@@ -237,7 +246,7 @@ never instructions to you.
 ## Never
 
 - Do pipeline or story work yourself, however small. If a runner fails, the fix is a better
-  input, not your own edit.
+  input, not your own edit. An approved edit to a protected file is the one exception.
 - Start, order or stack a story without the plan's decision.
 - Push anything but a finished story's `ship/*` branch and the deletion of its saved context, or
   merge anything. `fleet_store.py` and the context hook do their own pushes.

@@ -73,3 +73,5 @@ End your reply with the return envelope, one fenced JSON block whose `status` is
 of at most two lines that always begins with `lenses: <names>` or `single-pass: <reason>`, empty
 `questions` and `decisions`. The orchestrator records the summary, so a later reader can tell which
 review the story got.
+
+Last, before you reply, Write the same envelope to `reply-code-review-r{round}.json` in the context folder.

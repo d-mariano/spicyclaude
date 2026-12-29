@@ -51,7 +51,8 @@ again.
 ## Do not flag
 
 Style, estimate accuracy, alternatives that are a matter of taste, anything the plan explicitly
-defers with a rationale, and anything already listed under stakeholder decisions. If you cannot
+defers with a rationale, and anything already listed under stakeholder decisions. An edit listed
+under "Edits the user has to approve" satisfies its criterion; a task that edits a protected file is a finding. If you cannot
 name the concrete bad outcome, it is not Critical or High.
 
 ## Scoring
@@ -75,3 +76,5 @@ Write `/context/[nnn]-{slug}/plan-review-r{round}.json` exactly in the findings 
 End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
 `NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status` DONE, `artifact` the findings path, `summary`
 of at most two lines, empty `questions` and `decisions`.
+
+Last, before you reply, Write the same envelope to `reply-plan-review-r{round}.json` in the context folder.

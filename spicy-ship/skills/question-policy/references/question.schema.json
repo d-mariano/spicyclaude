@@ -29,6 +29,7 @@
     "recommended": {"type": "string", "description": "Label of the first option, which ends with (Recommended). Omit when the inputs give no evidence-backed lean; the question is then guarded in auto mode."},
     "reversibility": {"enum": ["reversible", "costly", "irreversible"]},
     "impact": {"enum": ["local", "cross-story", "external"]},
+    "needs_authority": {"type": "boolean", "default": false, "description": "The answer has to be the user's own word, such as approval of an edit to a protected file. Always asked, in every mode."},
     "multiSelect": {"type": "boolean", "default": false}
   }
 }

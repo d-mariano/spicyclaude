@@ -25,6 +25,7 @@ first four fields; `ship-fleet` fills in the rest as stories run, in place.
 | `worktree` | `ship-fleet` | where its runner worked; removed once its pull request is open |
 | `pr` | `ship-fleet` | the pull request, once opened |
 | `merged` | `ship-fleet` | `true` once that pull request is merged; stories behind it then start from the trunk, and its branch may be deleted |
+| `approved_edits` | `ship-fleet` | protected files, such as `CLAUDE.md`, whose edits the user approved before the story started |
 | `blocked_reason` | `ship-fleet` | why a blocked story stopped |
 
 Here S1 and S3 start together on `main`, and S2 starts on S1's branch once S1 is done.

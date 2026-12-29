@@ -23,7 +23,7 @@ on, and whether this is a retry of a blocked story. The harness refuses writes o
 `context/<name>/` under your working directory. It is untracked and never staged; the fleet reads
 it from your worktree after you return. Phase agents get absolute paths into it. A plugin hook
 saves the folder to git each time a file in it is written, so it outlives your worktree, and
-pushes it with your branch each time the state or progress file is written, so the story outlives
+pushes it with your branch each time the state, progress or a reply file is written, so the story outlives
 the machine. That push is the hook's; you never push. When it fails the hook says so after the
 write, in a message that starts `context_store:`. The write itself succeeded and the failure is
 not yours to fix: keep its message for your summary and carry on.
@@ -55,7 +55,8 @@ End your reply with the return envelope, one fenced JSON block whose `status` is
 `title: <the story's title>`, each gate's outcome with its rounds, the code review's `lenses:` or
 `single-pass:` line, the test result line, and `backup: ok`, or `backup: failed` with the hook's
 last message if it ever reported a failed push. With `NEEDS_INPUT`,
-`questions` repeats what you wrote to `questions.json`. `decisions` is empty; the phase agents
+`questions` repeats what you wrote to `questions.json`. Never return `DONE` with something left for
+the user: that is `NEEDS_INPUT`. `decisions` is empty; the phase agents
 logged theirs.
 
 ## Never

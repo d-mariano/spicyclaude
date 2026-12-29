@@ -145,6 +145,10 @@ class RemoteTest(RepoTest):
         save_from_event(self.event("ship-state.json"))
         self.assertEqual(self.remote_refs(), ["refs/heads/ship-context/001-counts", "refs/heads/ship/001-counts"])
 
+    def test_a_reply_file_write_pushes(self):
+        save_from_event(self.event("reply-plan-review-r1.json"))
+        self.assertEqual(len(self.remote_refs()), 2)
+
     def test_a_progress_write_pushes_and_other_writes_do_not(self):
         save_from_event(self.event("story.md"))
         self.assertEqual(self.remote_refs(), [])

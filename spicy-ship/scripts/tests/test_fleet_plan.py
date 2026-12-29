@@ -126,6 +126,16 @@ class StartTest(unittest.TestCase):
         self.assertIn("merged can only be true", failing(manifest(story("S1", "running", merged=True))))
         self.assertIn("merged can only be true", failing(manifest(story("S1", "done", merged="yes"))))
 
+    def test_a_pending_story_can_carry_the_edits_the_user_approved(self):
+        for approved in ([], ["CLAUDE.md"]):
+            with self.subTest(approved):
+                self.assertEqual(decide(manifest(story("S1", approved_edits=approved)))["outcome"], "RUN")
+
+    def test_approved_edits_must_list_files(self):
+        for approved in ("CLAUDE.md", True, [""], [1]):
+            with self.subTest(approved):
+                self.assertIn("approved_edits must be a list of paths", failing(manifest(story("S1", approved_edits=approved))))
+
     def test_optional_bookkeeping_keys_are_accepted(self):
         kept = {"context": "001-a", "worktree": "/w/1", "pr": "https://example.test/pr/1", "blocked_reason": None}
         done = story("S1", "done", **kept)

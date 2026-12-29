@@ -55,6 +55,10 @@ the envelope.
 A fork the plan does not settle is a question.
 Before returning `NEEDS_INPUT`, commit the parent tasks that are complete so nothing is lost.
 
+Never edit a protected file. When every task is done and the plan has a section "Edits the user has to
+approve", or the work turned out to need such an edit, follow "Protected files" in
+`${CLAUDE_PLUGIN_ROOT}/skills/question-policy/SKILL.md`. If the user deferred the edit, finish without it.
+
 ## Output
 
 End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
@@ -65,3 +69,5 @@ Before you reply, append every decision you made to `decisions.md` in the contex
 line each: `- D<n> · executor · <question> → <chosen> · <reversibility> · <why>`. Create the file
 with Write if it does not exist, otherwise append with Edit. The envelope's `decisions` repeats
 them as objects with `id`, `question`, `chosen`, `why` and `reversibility`.
+
+Last, before you reply, Write the same envelope to `reply-executor.json` in the context folder.
