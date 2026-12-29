@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import fleet_reset
+import fleet_store
 from context_store import save
 from fleet_plan import FleetError
 from fleet_reset import reset
@@ -89,12 +90,42 @@ class ResetTest(unittest.TestCase):
         origin = self.repo.parent / "origin.git"
         git(self.repo.parent, "init", "-q", "--bare", str(origin))
         git(self.repo, "remote", "add", "origin", str(origin))
-        git(self.repo, "push", "-q", "origin", "refs/ship-context/001-one", "ship/001-one")
+        git(self.repo, "push", "-q", "origin", "refs/ship-context/001-one:refs/heads/ship-context/001-one", "ship/001-one")
         result = reset(self.manifest, self.repo)
         self.assertEqual(result["context_refs_deleted"], ["refs/ship-context/001-one"])
         self.assertEqual(result["remote_context_refs_deleted"], ["refs/ship-context/001-one"])
         self.assertEqual(result["remote_branches_left"], ["ship/001-one"])
-        self.assertEqual(git(origin, "for-each-ref", "--format=%(refname)"), "refs/heads/ship/001-one")
+        self.assertEqual(
+            git(origin, "for-each-ref", "--format=%(refname)").splitlines(),
+            ["refs/heads/ship-fleet/fleet-fleet", "refs/heads/ship/001-one"],
+        )
+        saved = json.loads(git(origin, "show", "ship-fleet/fleet-fleet:fleet/fleet.json"))
+        self.assertEqual({entry["status"] for entry in saved["stories"]}, {"pending"})
+
+    def test_reset_in_a_new_clone_resets_the_fleet_saved_on_origin(self):
+        origin = self.repo.parent / "origin.git"
+        git(self.repo.parent, "init", "-q", "--bare", "-b", "main", str(origin))
+        git(self.repo, "remote", "add", "origin", str(origin))
+        running = self.manifest.read_text()
+        self.write(story("S1"), story("S2"), story("S3", deps=["S2"]))
+        git(self.repo, "add", str(self.manifest))
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fleet")
+        git(self.repo, "push", "-q", "origin", "main", "refs/ship-context/001-one:refs/heads/ship-context/001-one", "ship/001-one")
+        self.manifest.write_text(running)
+        fleet_store.save(self.manifest, self.repo)
+        new = self.repo.parent / "new"
+        git(self.repo.parent, "clone", "-q", str(origin), str(new))
+
+        result = reset(new / "fleet" / "fleet.json", new)
+
+        self.assertEqual(result["remote_context_refs_deleted"], ["refs/ship-context/001-one"])
+        self.assertEqual(result["remote_branches_left"], ["ship/001-one"])
+        self.assertEqual(result["remote_failures"], [])
+        later = self.repo.parent / "later"
+        git(self.repo.parent, "clone", "-q", str(origin), str(later))
+        fleet_store.restore(later / "fleet" / "fleet.json", later)
+        stories = json.loads((later / "fleet" / "fleet.json").read_text())["stories"]
+        self.assertEqual({entry["status"] for entry in stories}, {"pending"})
 
     def assert_reset_here(self):
         """Assert the local half of the reset is complete."""
@@ -105,21 +136,22 @@ class ResetTest(unittest.TestCase):
     def test_an_unreachable_origin_is_reported_and_the_reset_stands(self):
         git(self.repo, "remote", "add", "origin", str(self.repo.parent / "missing.git"))
         result = reset(self.manifest, self.repo)
-        self.assertIn("git ls-remote failed", result["remote_failures"][0])
+        self.assertIn("git ls-remote failed", result["remote_failures"][-1])
         self.assert_reset_here()
 
     def test_a_refused_delete_is_reported_and_the_reset_stands(self):
         origin = self.repo.parent / "origin.git"
         git(self.repo.parent, "init", "-q", "--bare", str(origin))
         git(self.repo, "remote", "add", "origin", str(origin))
-        git(self.repo, "push", "-q", "origin", "refs/ship-context/001-one")
+        git(self.repo, "push", "-q", "origin", "refs/ship-context/001-one:refs/heads/ship-context/001-one")
         refuse = origin / "hooks" / "pre-receive"
         refuse.parent.mkdir(exist_ok=True)
         refuse.write_text("#!/bin/sh\nexit 1\n")
         refuse.chmod(0o755)
         result = reset(self.manifest, self.repo)
         self.assertEqual(result["remote_context_refs_deleted"], [])
-        self.assertTrue(result["remote_failures"][0].startswith("refs/ship-context/001-one: git push failed"))
+        self.assertTrue(result["remote_failures"][0].startswith("fleet state: git push failed"))
+        self.assertTrue(result["remote_failures"][1].startswith("refs/ship-context/001-one: git push failed"))
         self.assert_reset_here()
 
     def test_reset_deletes_only_the_harness_branch_of_a_removed_worktree(self):

@@ -92,6 +92,10 @@ Every phase agent ends with one fenced JSON block:
 }
 ```
 
+`DONE` means nothing is waiting for the user. Work that is finished except for an answer
+only the user can give is `NEEDS_INPUT`, never `DONE` with a remark in the
+summary. A question the user deferred is answered, and does not count.
+
 `questions` is non-empty only with `NEEDS_INPUT`. `decisions` lists what the agent decided itself
 this run.
 
@@ -106,7 +110,9 @@ file, which replaces what earlier phases logged:
 ```
 
 The PR body copies this file verbatim so reviewers can object in review, which is the cheapest
-place to revisit a call that was made without them.
+place to revisit a call that was made without them. A question whose answer was the defer option is
+logged with `deferred` as its choice, and the PR body lists it under "Stakeholder decisions needed
+before merge".
 
 ## Resuming after an answer
 

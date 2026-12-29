@@ -25,3 +25,18 @@ outright; when it does, make the call again the plain way.
 You cannot ask the user. Apply the question policy, `../../question-policy/SKILL.md` relative to
 this file, for the `questions.mode` in the story's `ship-config.json`; it also defines the envelope
 every reply ends with, and what counts as a question at all.
+
+An edit the story needs in a `CLAUDE.md`, or in another file the project says its owner has to approve,
+is not a question: make it like any other edit and log it as a decision. The user sees it in the pull request and approves it by merging.
+
+## Reply file
+
+Your reply can be lost when the harness ends the agent that started you. So the last thing you do before you
+reply is Write the return envelope, the JSON alone, to the reply file your instructions name, in
+the story's context folder, replacing an earlier one. Its presence is what says you finished.
+
+## Attribution
+
+A commit or a pull request carries the attribution your own harness tells you to add, or none. Never put
+an attribution line or a model's name into a prompt for another agent, which may run on another
+model, and leave out one that a prompt gives you.

@@ -75,3 +75,5 @@ Write `/context/[nnn]-{slug}/plan-review-r{round}.json` exactly in the findings 
 End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
 `NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status` DONE, `artifact` the findings path, `summary`
 of at most two lines, empty `questions` and `decisions`.
+
+Last, before you reply, Write the same envelope to `reply-plan-review-r{round}.json` in the context folder.

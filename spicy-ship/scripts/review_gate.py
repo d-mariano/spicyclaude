@@ -41,6 +41,7 @@ def decide(current, prior=None, fixes=None, *, max_rounds=3, min_severity="High"
     rejected finding from a fix the reviewer judged insufficient.
 
     The decision's advisory list is the fixable ids that are not blocking, in fixable order.
+    below_floor lists the confident findings nobody is asked to fix.
     """
     _validate_report(current, "current")
     if current["round"] > 1 and (prior is None or fixes is None):
@@ -70,6 +71,7 @@ def decide(current, prior=None, fixes=None, *, max_rounds=3, min_severity="High"
         "blocking": blocking_ids,
         "fixable": fixable,
         "advisory": [i for i in fixable if i not in blocking_ids],
+        "below_floor": [f["id"] for f in confident if f["id"] not in fixable],
         "dropped_low_confidence": dropped,
         "critical": any(f["severity"] == "Critical" for f in blocking),
     }

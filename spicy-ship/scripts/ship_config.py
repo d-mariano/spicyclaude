@@ -6,7 +6,8 @@
 Precedence, highest first: CLI flags, SPICY_* environment variables, the
 project file .claude/spicyclaude.json at the project root, plugin userConfig
 values passed as --plugin-config KEY=VALUE, built-in defaults. An empty value
-in any source means unset. Invalid input exits non-zero.
+in any source means unset. Invalid input exits non-zero. When a higher source changes what a
+plugin option set, a line on stderr names both.
 
 Every setting has one name, such as code-max-review-rounds, and its flag
 (--code-max-review-rounds), environment variable (SPICY_CODE_MAX_REVIEW_ROUNDS)
@@ -34,6 +35,7 @@ REVIEW_KEYS = ("max_rounds", "min_severity", "fix_floor")
 PROJECT_FILE = Path(".claude", "spicyclaude.json")
 GATE_FLAGS = "--gate-flags"
 FROM = "--from"
+PLUGIN_SOURCE = "the plugin options"
 
 DEFAULTS = {
     "review": {
@@ -85,15 +87,56 @@ class ConfigError(Exception):
 
 def resolve(argv, env, project_path=None):
     """Merge every config source in precedence order and return the resolved config."""
+    return _finalize(list(_sources(argv, env, project_path).values()))
+
+
+def overridden(argv, env, project_path=None):
+    """Return one line for each plugin option whose value a higher source changed, naming that source."""
+    sources = _sources(argv, env, project_path)
+    names = list(sources)
+    options = sources[PLUGIN_SOURCE]
+    before = _finalize([DEFAULTS, options])
+    after = _finalize(list(sources.values()))
+    lines = []
+    for option, path in PLUGIN_CONFIG_PATHS.items():
+        if _get(options, path) is None:
+            continue
+        targets = [("review", reviewer, path[-1]) for reviewer in REVIEWERS] if path[1] == "default" else [path]
+        for target in targets:
+            old, new = _get(before, target), _get(after, target)
+            if old == new:
+                continue
+            paths = (target, ("review", "default", target[-1])) if target[0] == "review" else (target,)
+            winner = [name for name in names if any(_get(sources[name], each) is not None for each in paths)][-1]
+            lines.append(f"{'.'.join(target)} is {_shown(new)} from {winner}, not {_shown(old)} from the plugin option {option}")
+    return lines
+
+
+def _sources(argv, env, project_path):
+    """Return each source's settings by name, lowest precedence first."""
     flags, plugin_pairs = _split_argv(argv)
-    layers = [
-        DEFAULTS,
-        _from_pairs(plugin_pairs, PLUGIN_CONFIG_PATHS, "plugin option", "KEY=VALUE"),
-        _from_project_file(project_path if project_path is not None else project_file(env)),
-        _from_paths(ENV_PATHS, env, "environment variable"),
-        _from_pairs(flags, ARG_PATHS, "argument", "--flag=value"),
-    ]
-    return _finalize(layers)
+    path = project_path if project_path is not None else project_file(env)
+    return {
+        "the defaults": DEFAULTS,
+        PLUGIN_SOURCE: _from_pairs(plugin_pairs, PLUGIN_CONFIG_PATHS, "plugin option", "KEY=VALUE"),
+        f"the project file {PROJECT_FILE}": _from_project_file(path),
+        "an environment variable": _from_paths(ENV_PATHS, env, "environment variable"),
+        "an argument": _from_pairs(flags, ARG_PATHS, "argument", "--flag=value"),
+    }
+
+
+def _get(layer, path):
+    """Return the value at path in a layer, or None when the layer does not set it."""
+    for key in path:
+        if key not in layer:
+            return None
+        layer = layer[key]
+    return layer
+
+
+def _shown(value):
+    """Return a value the way the user would type it."""
+    return (",".join(value) or "none") if isinstance(value, list) else value
 
 
 def project_file(env, cwd=None):
@@ -354,6 +397,8 @@ def main(argv=None):
             if from_path is not None:
                 raise ConfigError(f"{FROM} only applies together with {GATE_FLAGS}=plan|code")
             print(json.dumps(resolve(rest, os.environ), indent=2))
+            for line in overridden(rest, os.environ):
+                print(f"ship_config: {line}", file=sys.stderr)
         else:
             print(_gate_flags(reviewer, from_path, rest))
     except ConfigError as exc:

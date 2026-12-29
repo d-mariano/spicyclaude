@@ -89,6 +89,11 @@ fails the gate too, set `status: blocked` with the gate's message and stop.
   `ship-state.json`. An absolute path dies with the worktree it points into. Create the file with Write when it does not exist,
   otherwise append with the Edit tool, never Write over it. The summaries are the record of what
   each agent reported, including a code-reviewer's `single-pass: ...`.
+- A reply that was lost: the agent was cut off from you, or you are resuming a story whose
+  `phase` has no envelope in `envelopes.jsonl` for this round. Read the agent's reply file in the
+  context folder, which [references/artifacts.md](references/artifacts.md) names, and handle it as
+  the reply it is, open questions included. An artifact without a reply file is unfinished,
+  however complete it looks: spawn the agent again.
 - `DONE`: record the artifact in `ship-state.json` and move on. The agent has already appended its
   `decisions` to `decisions.md`; the envelope copy is for your reply and the PR summary, never for
   writing to the log a second time.
@@ -161,14 +166,18 @@ the code gate. The executor's test run is the executor's claim; never run a comm
 in `test_commands`, and if `progress-[nnn].md` records a different set, the story is blocked with
 both named. Any other gate outcome, or a `FAILED` phase, leaves the story blocked.
 
-For a finished story, write `pr-body.md` in the context folder and set `status: done`. Its
-sections, in order: Summary, the plan's AC trace table, "Decisions made autonomously" copied
+For a finished story, write `pr-title.txt`, the story's title on one line and nothing else, and
+`pr-body.md` in the context folder, and set `status: done`. The pull request reads both from
+these files. The body's
+sections, in order: Summary, "Stakeholder decisions needed before merge" listing every question the
+user deferred, from `answers.json`, and what the plan's section of that name holds, the plan's AC trace table, "Decisions made autonomously" copied
 verbatim from `decisions.md`, "Advisory findings" listing the findings in the `advisory` list of each
 gate's final decision, never worked out by hand, the plan gate's each with the fixer's `fixed` or
 `rejected`, "Unresolved findings" listing the blocking findings of any gate
 that ended `EXHAUSTED`, with their ids, the plan gate's each with the fixer's `fixed` or `rejected`
-and a note that the fix was not reviewed, and each test command with its result line. Omit an empty
-section. A blocked story gets no `pr-body.md`.
+and a note that the fix was not reviewed, "Low findings, not fixed" listing the `below_floor` list of
+each gate's final decision with title and location, and each test command with its result line. Omit an empty
+section. When your harness gives you an attribution for pull requests, it goes last. A blocked story gets no `pr-body.md`.
 
 ## Rules
 
@@ -178,6 +187,10 @@ section. A blocked story gets no `pr-body.md`.
   run in the background in interactive sessions regardless; their completion arrives as a
   notification, and nothing in this pipeline can proceed without the previous phase's artifact.
   Never reply to the user, in part or in full, while a phase agent is still running.
+- If you are an agent yourself and the harness puts your phase agent in the background, you
+  cannot wait for its notification: ending your turn ends your run. Write `ship-state.json` as it
+  stands and return `FAILED` with a summary that starts `interrupted:` and names the phase. The
+  fleet resumes the story from there, and takes the phase agent's reply file if it finished.
 - The one-plain-command rule in [references/agent-conduct.md](references/agent-conduct.md) applies
   to you: one plain command per call, the gate above all. Every agent carries the
   conduct rules itself; you pass paths, not reminders.

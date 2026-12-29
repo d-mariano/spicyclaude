@@ -65,3 +65,5 @@ Before you reply, append every decision you made to `decisions.md` in the contex
 line each: `- D<n> · executor · <question> → <chosen> · <reversibility> · <why>`. Create the file
 with Write if it does not exist, otherwise append with Edit. The envelope's `decisions` repeats
 them as objects with `id`, `question`, `chosen`, `why` and `reversibility`.
+
+Last, before you reply, Write the same envelope to `reply-executor.json` in the context folder.
