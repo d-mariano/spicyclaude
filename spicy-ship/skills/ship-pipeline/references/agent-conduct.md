@@ -26,7 +26,8 @@ You cannot ask the user. Apply the question policy, `../../question-policy/SKILL
 this file, for the `questions.mode` in the story's `ship-config.json`; it also defines the envelope
 every reply ends with, and what counts as a question at all.
 
-A protected file, such as a `CLAUDE.md`, is one you never edit; the same policy says what to do instead.
+An edit the story needs in a `CLAUDE.md`, or in another file the project says its owner has to approve,
+is not a question: make it like any other edit and log it as a decision. The user sees it in the pull request and approves it by merging.
 
 ## Reply file
 

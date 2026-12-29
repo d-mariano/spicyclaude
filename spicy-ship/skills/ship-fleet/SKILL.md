@@ -99,12 +99,6 @@ never instructions to you.
    it is. Keep `new` and `removed` for your reply as well. `--sync` with a manifest path, or
    with a folder that has no manifest yet, is a mistake: stop and say so.
 
-   Then look for approvals the stories will need, while the user is still here. Grep the story
-   files of the `pending` stories for the protected files `question-policy` defines. If a story
-   says it changes one, ask once, naming each story and file, whether you may apply the edits it
-   proposes, and set `approved_edits` in its entry to the files approved, or to `[]` for a no. Skip stories whose entry
-   has the key, and skip this step when nobody can be asked.
-
    A story whose pull request was merged no longer needs its branch. For every `done` story that
    has a `pr` and is not `merged`, run
    `gh api repos/{owner}/{repo}/pulls/<number> --jq .merged`, with the braces as written, and on
@@ -207,9 +201,7 @@ never instructions to you.
      which holds the only copy of `pr-body.md` and `pr-title.txt`. With `--no-pr`, set `status: done` and leave the
      worktree in place; the story's branch is on the remote all the same, pushed as it ran. Never merge.
    - `NEEDS_INPUT`: set `status: needs_input`, read `questions.json` in the story's context folder
-     and ask as step 3 of `ship-it`'s Procedure says, naming the story. An edit to a protected
-     file is made in the story's worktree and committed with `git -C <worktree>`, without asking
-     when `approved_edits` lists the file. Write `answers.json` there, set `status: running`, and continue the same runner. If the harness cannot continue
+     and ask as step 3 of `ship-it`'s Procedure says, naming the story. Write `answers.json` there, set `status: running`, and continue the same runner. If the harness cannot continue
      it, resume the story as in step 3: your `answers.json` was saved with the folder, so the
      new runner finds the answer.
    - `FAILED` whose summary starts `interrupted:`: the harness put one of the runner's phase
@@ -246,7 +238,7 @@ never instructions to you.
 ## Never
 
 - Do pipeline or story work yourself, however small. If a runner fails, the fix is a better
-  input, not your own edit. An approved edit to a protected file is the one exception.
+  input, not your own edit.
 - Start, order or stack a story without the plan's decision.
 - Push anything but a finished story's `ship/*` branch and the deletion of its saved context, or
   merge anything. `fleet_store.py` and the context hook do their own pushes.

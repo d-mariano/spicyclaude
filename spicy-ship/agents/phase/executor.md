@@ -55,10 +55,6 @@ the envelope.
 A fork the plan does not settle is a question.
 Before returning `NEEDS_INPUT`, commit the parent tasks that are complete so nothing is lost.
 
-Never edit a protected file. When every task is done and the plan has a section "Edits the user has to
-approve", or the work turned out to need such an edit, follow "Protected files" in
-`${CLAUDE_PLUGIN_ROOT}/skills/question-policy/SKILL.md`. If the user deferred the edit, finish without it.
-
 ## Output
 
 End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,

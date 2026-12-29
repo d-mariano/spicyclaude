@@ -72,9 +72,6 @@ research should have caught is a research gap: name it, commit to a working assu
   the user adds it to the story or passes `--test-command`.
 - **CLAUDE.md reinforcement.** The specific rules that constrain this work.
 - **Commit granularity.** Number of commits and the boundary rationale.
-- **Edits the user has to approve.** Every change the story needs in a protected file, as the
-  question policy defines them, with the exact old and new text and why. Leave the section out when
-  there is none. No task makes these edits, and no other task may depend on them.
 - **Follow-up tickets to file.** Name, scope, why deferred.
 - **Stakeholder decisions needed before merge.** What is pending, who decides, the default.
 - **Risks to surface in the PR description.**
