@@ -125,6 +125,36 @@ class HookTest(RepoTest):
         self.assertEqual(git(self.repo, "for-each-ref", "refs/ship-context"), "")
 
 
+class MainCheckoutTest(RepoTest):
+    """A story shipped in the main checkout is saved while its ship/* branch is checked out."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(self.repo, "story.md", "# Story\n")
+
+    def event(self, path):
+        return {"tool_input": {"file_path": str(path)}}
+
+    def test_a_story_on_its_ship_branch_is_saved(self):
+        git(self.repo, "checkout", "-q", "-b", "ship/001-counts")
+        path = self.write(self.repo, "plan-001.md", "plan")
+        self.assertEqual(save_from_event(self.event(path)), "refs/ship-context/001-counts")
+        self.assertTrue(restore(self.second, NAME))
+        self.assertEqual(set(self.files(self.second)), {"story.md", "plan-001.md"})
+
+    def test_a_folder_on_another_branch_is_left_alone(self):
+        self.assertIsNone(save_from_event(self.event(self.repo / "context" / NAME / "story.md")))
+
+    def test_only_a_numbered_folder_at_the_top_of_the_checkout_is_a_story(self):
+        git(self.repo, "checkout", "-q", "-b", "ship/001-counts")
+        for folder in ("context/notes", "app/context/001-counts"):
+            path = self.repo / folder / "story.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x")
+            with self.subTest(folder):
+                self.assertIsNone(save_from_event(self.event(path)))
+
+
 class RemoteTest(RepoTest):
     """With an origin remote, a story's context and branch survive the loss of the whole clone."""
 

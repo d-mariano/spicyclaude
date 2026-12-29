@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Keep a fleet story's context folder in git, so it outlives the worktree it was written in.
+"""Keep a story's context folder in git, so it outlives the checkout it was written in.
 
-A story-runner's context folder is untracked and lives in a worktree the harness may remove.
-As a PostToolUse hook (`context_store.py hook`) this saves the folder to
-refs/ship-context/<name> each time a file in it is written. `context_store.py restore <name>`,
-run from a worktree's root, writes the saved folder back.
+A story-runner's context folder is untracked and lives in a worktree the harness may remove, and
+ship-it's lives in the main checkout, which a cloud session loses. As a PostToolUse hook
+(`context_store.py hook`) this saves the folder to refs/ship-context/<name> each time a file in it
+is written: in a worktree any story's folder, in the main checkout a numbered one while a ship/*
+branch is checked out.
+`context_store.py restore <name>`, run from the checkout's root, writes the saved folder back.
 
 When the repository has an origin remote the story also outlives the machine: each time the
 story's state, progress or a reply file is written, the hook pushes the saved context and the story's
@@ -26,6 +28,7 @@ import tempfile
 
 REF_PREFIX = "refs/ship-context/"
 CONTEXT_FILE = re.compile(r"^(?P<root>.*/\.claude/worktrees/[^/]+)/context/(?P<name>[^/]+)/.+")
+MAIN_CONTEXT_FILE = re.compile(r"^(?P<root>.+)/context/(?P<name>[0-9]{3,}-[^/]+)/[^/]+$")
 MARKER = "story.md"
 MILESTONE = re.compile(r"ship-state\.json|progress-.*\.md|reply-.*\.json")
 REMOTE = "origin"
@@ -154,18 +157,26 @@ def write_out(root, ref):
 def save_from_event(event):
     """Save the story context folder a Write or Edit hook event touched and return its ref.
 
-    Any other file returns None: one outside a worktree's context/<name>/, or in a folder
+    Any other file returns None: one outside a checkout's context/<name>/, or in a folder
     that holds no story.md and so is not a story's context. A write of the story's state,
     progress or a reply file also publishes the story.
     """
     path = event.get("tool_input", {}).get("file_path") or ""
-    match = CONTEXT_FILE.match(path)
+    match = CONTEXT_FILE.match(path) or _in_main_checkout(path)
     if not match or not os.path.isfile(os.path.join(match["root"], "context", match["name"], MARKER)):
         return None
     ref = save(match["root"], match["name"])
     if MILESTONE.fullmatch(os.path.basename(path)):
         publish(match["root"], match["name"])
     return ref
+
+
+def _in_main_checkout(path):
+    """Match a file in a story's folder at the top of a checkout that is on a ship/* branch."""
+    match = MAIN_CONTEXT_FILE.match(path)
+    if not match or not os.path.exists(os.path.join(match["root"], ".git")):
+        return None
+    return match if _story_branch(match["root"]) else None
 
 
 def has_remote(root):

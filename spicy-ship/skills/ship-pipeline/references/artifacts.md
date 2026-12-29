@@ -1,7 +1,7 @@
 # Story artifacts
 
 Everything a story produces lives in `/context/[nnn]-{slug}/`. `nnn` is the next unused
-three-digit number under `/context/`; `slug` is kebab-case from the story title, at most five words.
+three-digit number under `/context/` and among the saved and pushed stories; `slug` is kebab-case from the story title, at most five words.
 
 | File | Written by | Purpose |
 |---|---|---|
