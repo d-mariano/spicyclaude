@@ -11,9 +11,8 @@ stories behind it and nothing else. Contract violations exit 2.
 The manifest is {"trunk": <branch>, "stories": [...]}. Each story has "id",
 "story" (the path of its story file), "depends_on" (ids of stories listed
 before it) and "status"; once it starts it also has its ship/* "branch", and it
-may carry "context", "worktree", "pr", "merged", "approved_edits" and "blocked_reason". "merged" is
-true on a done story whose pull request was merged. "approved_edits" lists the protected files the
-user let the fleet edit for the story. A story with several
+may carry "context", "worktree", "pr", "merged" and "blocked_reason". "merged" is
+true on a done story whose pull request was merged. A story with several
 dependencies needs one of them to depend on all the others, so that one branch
 holds everything it builds on.
 """
@@ -27,7 +26,7 @@ STATUSES = ("pending", "running", "needs_input", "blocked", "done")
 ACTIVE = ("running", "needs_input")
 MANIFEST_KEYS = ("trunk", "stories")
 STORY_KEYS = ("id", "story", "depends_on", "status")
-BOOKKEEPING_KEYS = ("branch", "context", "worktree", "pr", "merged", "approved_edits", "blocked_reason")
+BOOKKEEPING_KEYS = ("branch", "context", "worktree", "pr", "merged", "blocked_reason")
 BRANCH_PREFIX = "ship/"
 
 
@@ -134,9 +133,6 @@ def _check_story(story, position, by_id):
         raise FleetError(f"story {sid!r}: status {status!r} is not one of {', '.join(STATUSES)}")
     if "merged" in story and (story["merged"] is not True or status != "done"):
         raise FleetError(f"story {sid!r}: merged can only be true, on a done story")
-    approved = story.get("approved_edits", [])
-    if not isinstance(approved, list) or not all(_is_text(path) for path in approved):
-        raise FleetError(f"story {sid!r}: approved_edits must be a list of paths")
     if status == "pending":
         return
     branch = story.get("branch")

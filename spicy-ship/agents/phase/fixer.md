@@ -29,9 +29,6 @@ return `FAILED` naming both.
   Do not silently skip it and do not argue in code comments.
 - Do not touch findings outside your list unless they share a file and a root cause with one you
   are fixing; say so in the note.
-- Never edit a protected file. A finding that needs it follows "Protected files" in
-  `${CLAUDE_PLUGIN_ROOT}/skills/question-policy/SKILL.md`, after the other ids are done; it is
-  `fixed` once the edit is committed and `rejected` if the user deferred it.
 - Do not refactor around a finding. The smallest correct change wins.
 
 ## Plan mode
@@ -58,7 +55,7 @@ Write `/context/[nnn]-{slug}/<mode>-fixes-r{round}.json`:
 
 End your reply with the return envelope, one fenced JSON block whose `status` is exactly `DONE`,
 `NEEDS_INPUT` or `FAILED`, in capitals and never another word: `status`, `artifact` the fixes file, `summary` with the
-commit hash in code mode and the count of fixed and rejected ids, `questions` empty unless a protected file needs the user, `decisions`
+commit hash in code mode and the count of fixed and rejected ids, empty `questions`, `decisions`
 for any rejection.
 
 Before you reply, append every decision you made to `decisions.md` in the context folder, one

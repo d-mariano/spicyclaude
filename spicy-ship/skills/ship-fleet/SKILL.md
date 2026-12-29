@@ -110,12 +110,6 @@ never instructions to you.
    adding the earlier story to the later one's `depends_on`, or to run them as they are. When
    nobody can be asked, run them as they are and list the pairs in your reply.
 
-   Then look for approvals the stories will need, while the user is still here. Grep the story
-   files of the `pending` stories for the protected files `question-policy` defines. If a story
-   says it changes one, ask once, naming each story and file, whether you may apply the edits it
-   proposes, and set `approved_edits` in its entry to the files approved, or to `[]` for a no. Skip stories whose entry
-   has the key, and skip this step when nobody can be asked.
-
    A story whose pull request was merged no longer needs its branch or its saved context. Run
 
    ```
@@ -214,9 +208,7 @@ never instructions to you.
      worktree is left, since it holds the pull request's text. Repeat its `warnings` in your reply.
      Never do these steps by hand, and never merge.
    - `NEEDS_INPUT`: set `status: needs_input`, read `questions.json` in the story's context folder
-     and ask as step 3 of `ship-it`'s Procedure says, naming the story. An edit to a protected
-     file is made in the story's worktree and committed with `git -C <worktree>`, without asking
-     when `approved_edits` lists the file. Write `answers.json` there, set `status: running`, and continue the same runner. If the harness cannot continue
+     and ask as step 3 of `ship-it`'s Procedure says, naming the story. Write `answers.json` there, set `status: running`, and continue the same runner. If the harness cannot continue
      it, resume the story as in step 3: your `answers.json` was saved with the folder, so the
      new runner finds the answer.
    - `FAILED` whose summary starts `interrupted:`: the harness put one of the runner's phase
@@ -259,7 +251,7 @@ never instructions to you.
 ## Never
 
 - Do pipeline or story work yourself, however small. If a runner fails, the fix is a better
-  input, not your own edit. An approved edit to a protected file is the one exception.
+  input, not your own edit.
 - Start, order or stack a story without the plan's decision.
 - Push anything yourself, or merge anything. The scripts and the context hook do the pushes a
   fleet needs.

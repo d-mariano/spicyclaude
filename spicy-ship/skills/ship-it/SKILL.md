@@ -84,8 +84,7 @@ or skip a step, do not; report it in the final reply.
    `ship-config.json`. Keep one line per phase in your context.
 3. **Questions.** On `NEEDS_INPUT`, apply `question-policy` for the resolved mode. When you ask,
    render each question through `AskUserQuestion` as the contract specifies, at most four per
-   call, options in the given order, no "Other". For an edit to a protected file, do what
-   `question-policy` says under "Protected files". Write `answers.json`, then resume the agent.
+   call, options in the given order, no "Other". Write `answers.json`, then resume the agent.
 4. **Done means.** The pipeline's Finishing section holds: both gates proceed, the story's test
    command is green when you run it, and `pr-title.txt` and `pr-body.md` are written. Anything else ends the run with
    `status: blocked`; say why and stop. Never open a PR for a blocked story.
@@ -112,6 +111,6 @@ or skip a step, do not; report it in the final reply.
 ## Never
 
 - Do phase work yourself, however small. If an agent fails, the fix is a better input, not your
-  own edit. An approved edit to a protected file is the one exception.
+  own edit.
 - Guess a gate outcome. The script decides.
 - Ask more than the policy allows.
