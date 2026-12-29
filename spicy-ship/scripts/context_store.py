@@ -48,11 +48,11 @@ def commit_paths(root, ref, paths, message):
     """Commit the given paths under root to ref, as a child of what ref held, and return ref."""
     with tempfile.TemporaryDirectory() as tmp:
         index = os.path.join(tmp, "index")
-        _git(root, index, "add", "--force", "--", *paths)
-        tree = _git(root, index, "write-tree")
+        git(root, index, "add", "--force", "--", *paths)
+        tree = git(root, index, "write-tree")
     parent = ("-p", ref) if _exists(root, ref) else ()
-    commit = _git(root, None, *IDENTITY, "commit-tree", tree, *parent, "-m", message)
-    _git(root, None, "update-ref", ref, commit)
+    commit = git(root, None, *IDENTITY, "commit-tree", tree, *parent, "-m", message)
+    git(root, None, "update-ref", ref, commit)
     return ref
 
 
@@ -119,19 +119,27 @@ def remote_refs(root):
     return {line.split("\t")[1] for line in listed.splitlines()}
 
 
-def take_newer(root, ref, refs):
-    """Move ref to origin's copy unless the one here already builds on it; return whether it moved.
+def newer_on_origin(root, ref, refs):
+    """Fetch origin's copy of ref and return its commit, or None unless it holds more than the one here.
 
     refs is what remote_refs returned. When both moved on from the last push, another machine
     continued the work, so origin's wins.
     """
     source = remote_ref(ref)
     if refs is None or source not in refs:
-        return False
+        return None
     remote_git(root, "fetch", "--quiet", REMOTE, source)
     if _exists(root, ref) and _is_ancestor(root, "FETCH_HEAD", ref):
+        return None
+    return git(root, None, "rev-parse", "FETCH_HEAD")
+
+
+def take_newer(root, ref, refs):
+    """Move ref to origin's copy when that is newer; return whether it moved."""
+    commit = newer_on_origin(root, ref, refs)
+    if commit is None:
         return False
-    _git(root, None, "update-ref", ref, "FETCH_HEAD")
+    git(root, None, "update-ref", ref, commit)
     return True
 
 
@@ -139,8 +147,8 @@ def write_out(root, ref):
     """Write every file saved in ref into the working tree at root, over what is there."""
     with tempfile.TemporaryDirectory() as tmp:
         index = os.path.join(tmp, "index")
-        _git(root, index, "read-tree", ref)
-        _git(root, index, "checkout-index", "--all", "--force")
+        git(root, index, "read-tree", ref)
+        git(root, index, "checkout-index", "--all", "--force")
 
 
 def save_from_event(event):
@@ -162,7 +170,7 @@ def save_from_event(event):
 
 def has_remote(root):
     """Return whether the repository at root has an origin remote."""
-    return REMOTE in _git(root, None, "remote").split()
+    return REMOTE in git(root, None, "remote").split()
 
 
 def remote_git(root, *args):
@@ -194,11 +202,11 @@ def _update_branch(root, refs):
         return
     if not _is_ancestor(root, "HEAD", "FETCH_HEAD"):
         raise StoreError(f"{branch} here and on {REMOTE} both have commits the other lacks; keep one and delete the other")
-    _git(root, None, "merge", "--quiet", "--ff-only", "FETCH_HEAD")
+    git(root, None, "merge", "--quiet", "--ff-only", "FETCH_HEAD")
 
 
 def _story_branch(root):
-    branch = _git(root, None, "branch", "--show-current")
+    branch = git(root, None, "branch", "--show-current")
     return branch if branch.startswith(BRANCH_PREFIX) else None
 
 
@@ -218,7 +226,8 @@ def _check(root, *args):
     return result.returncode == 0
 
 
-def _git(root, index, *args):
+def git(root, index, *args):
+    """Run a git command in root, on its own index file when one is given, and return its output."""
     env = dict(os.environ, GIT_INDEX_FILE=index) if index else None
     result = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, env=env)
     if result.returncode != 0:

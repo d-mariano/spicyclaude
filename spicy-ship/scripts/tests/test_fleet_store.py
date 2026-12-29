@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 import fleet_store
 from context_store import StoreError
-from fleet_store import restore, save
+from fleet_store import keep_here, keep_origin, restore, save
 
 
 def git(cwd, *args):
@@ -29,14 +29,20 @@ class FleetStoreTest(unittest.TestCase):
         self.origin = base / "origin.git"
         git(base, "init", "-q", "--bare", "-b", "main", str(self.origin))
         self.repo = self.clone(base / "repo")
-        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "root")
-        git(self.repo, "push", "-q", "origin", "HEAD:main")
+        self.commit(self.write(self.repo, "pending", config=False))
         self.other = self.clone(base / "other")
         self.manifest = self.write(self.repo, "running")
 
     def clone(self, path):
         git(path.parent, "clone", "-q", str(self.origin), str(path))
         return path
+
+    def commit(self, manifest):
+        """Commit a manifest on main in its clone and push it."""
+        repo = manifest.parents[2]
+        git(repo, "add", str(manifest))
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "manifest")
+        git(repo, "push", "-q", "origin", "HEAD:main")
 
     def write(self, repo, status, config=True):
         """Write a one-story manifest with the given status into repo and return its path."""
@@ -60,7 +66,7 @@ class FleetStoreTest(unittest.TestCase):
 
     def test_a_new_clone_restores_what_another_saved(self):
         save(self.manifest, self.repo)
-        self.write(self.other, "pending", config=False)
+        self.assertEqual(self.status(self.other), "pending")
         self.assertTrue(restore(self.other / "fleets" / "night" / "fleet.json", self.other))
         self.assertEqual(self.status(self.other), "running")
         self.assertTrue((self.other / "fleets" / "night" / "ship-config.json").exists())
@@ -71,13 +77,60 @@ class FleetStoreTest(unittest.TestCase):
         self.assertFalse(restore(self.manifest, self.repo))
         self.assertEqual(self.status(self.repo), "edited by hand")
 
+    def edited_after_the_night(self):
+        """Save a run, then commit an edit of the manifest to main and return it in a new clone."""
+        save(self.manifest, self.repo)
+        self.commit(self.write(self.repo, "edited", config=False))
+        return self.clone(self.repo.parent / "third") / "fleets" / "night" / "fleet.json"
+
+    def test_restore_refuses_to_replace_an_edit_the_saved_fleet_never_held(self):
+        theirs = self.edited_after_the_night()
+        with self.assertRaisesRegex(StoreError, "fleets/night/fleet.json was edited"):
+            restore(theirs, theirs.parents[2])
+        self.assertEqual(self.status(theirs.parents[2]), "edited")
+
+    def test_a_refused_restore_is_refused_again(self):
+        theirs = self.edited_after_the_night()
+        for _ in range(2):
+            with self.assertRaises(StoreError):
+                restore(theirs, theirs.parents[2])
+
+    def test_keeping_origins_copy_replaces_the_edit(self):
+        theirs = self.edited_after_the_night()
+        keep_origin(theirs, theirs.parents[2])
+        self.assertEqual(self.status(theirs.parents[2]), "running")
+        self.assertTrue((theirs.parent / "ship-config.json").exists())
+
+    def test_keeping_the_edit_saves_it_as_the_newest(self):
+        theirs = self.edited_after_the_night()
+        keep_here(theirs, theirs.parents[2])
+        self.assertEqual(self.status(theirs.parents[2]), "edited")
+        self.assertTrue(restore(self.manifest, self.repo))
+        self.assertEqual(self.status(self.repo), "edited")
+
+    def test_restore_takes_a_run_whose_own_start_was_edited_in_a_commit(self):
+        self.commit(self.write(self.repo, "second night", config=False))
+        self.write(self.repo, "running")
+        save(self.manifest, self.repo)
+        third = self.clone(self.repo.parent / "third")
+        self.assertTrue(restore(third / "fleets" / "night" / "fleet.json", third))
+        self.assertEqual(self.status(third), "running")
+
+    def test_restore_brings_back_a_manifest_that_was_never_committed(self):
+        generated = self.repo / "breakdown" / "fleet.json"
+        generated.parent.mkdir()
+        generated.write_text("{}")
+        save(generated, self.repo)
+        self.assertTrue(restore(self.other / "breakdown" / "fleet.json", self.other))
+        self.assertTrue((self.other / "breakdown" / "fleet.json").exists())
+
     def test_restore_without_anything_saved_changes_nothing(self):
         self.assertFalse(restore(self.manifest, self.repo))
         self.assertEqual(self.status(self.repo), "running")
 
     def test_a_later_save_from_another_clone_wins(self):
         save(self.manifest, self.repo)
-        theirs = self.write(self.other, "pending")
+        theirs = self.other / "fleets" / "night" / "fleet.json"
         restore(theirs, self.other)
         self.write(self.other, "done")
         save(theirs, self.other)
@@ -109,12 +162,19 @@ class MainTest(FleetStoreTest):
             self.run_main(self.repo, "save", "fleets/night/fleet.json"),
             (0, "saved refs/ship-fleet/fleets-night-fleet\n", ""),
         )
-        self.write(self.other, "pending")
         self.assertEqual(self.run_main(self.other, "restore", "fleets/night/fleet.json")[:2], (0, "restored from origin\n"))
         self.assertEqual(self.run_main(self.other, "restore", "fleets/night/fleet.json")[:2], (0, "nothing newer on origin\n"))
 
+    def test_an_edited_manifest_exits_1_and_keep_settles_it(self):
+        theirs = self.edited_after_the_night()
+        code, out, err = self.run_main(theirs.parents[2], "restore", "fleets/night/fleet.json")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("--keep=here", err)
+        self.assertEqual(self.run_main(theirs.parents[2], "restore", "fleets/night/fleet.json", "--keep=origin")[:2], (0, "restored from origin\n"))
+        self.assertEqual(self.run_main(theirs.parents[2], "restore", "fleets/night/fleet.json", "--keep=here")[:2], (0, "kept the files here\n"))
+
     def test_bad_arguments_and_failures_exit_1(self):
-        for argv in ([], ["save"], ["drop", "x"], ["save", "absent/fleet.json"]):
+        for argv in ([], ["save"], ["drop", "x"], ["restore", "x", "--keep=both"], ["save", "x", "--keep=here"], ["save", "absent/fleet.json"]):
             with self.subTest(argv):
                 code, out, err = self.run_main(self.repo, *argv)
                 self.assertEqual((code, out), (1, ""))

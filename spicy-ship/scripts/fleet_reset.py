@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reset a fleet so its manifest can run again from the start.
 
-For every story of the manifest that was started: removes the worktree that holds its branch,
+For every story that was started, in the manifest or in the fleet's saved state, here or on origin: removes the worktree that holds its branch,
 with whatever is uncommitted in it and the empty worktree-* branch the harness made for it, and
 deletes its saved context ref. Then sets every story back to pending without its bookkeeping
 keys and deletes the ship-config.json beside the manifest. Last, when there is an origin
@@ -32,6 +32,9 @@ def reset(manifest_path, repo="."):
     path = Path(manifest_path)
     manifest = _load(path)
     started = [story for story in _stories(manifest) if "branch" in story]
+    saved, failures = _saved(repo, path)
+    known = {story["branch"] for story in started}
+    started += [story for story in saved or [] if "branch" in story and story["branch"] not in known]
     names = [story["branch"] for story in started]
     holders = _worktrees(repo)
     worktrees, refs = [], []
@@ -60,16 +63,29 @@ def reset(manifest_path, repo="."):
         "worktrees_removed": worktrees,
         "context_refs_deleted": refs,
         "branches_left": branches,
-        **_reset_remote(repo, path, names, contexts),
+        **_reset_remote(repo, path, names, contexts, failures),
     }
 
 
-def _reset_remote(repo, path, names, contexts):
+def _saved(repo, path):
+    """Return the stories of the fleet saved here or on origin, None when nothing is, and any failures.
+
+    A new clone's manifest is the one on the trunk, where nothing has started; the run it has to
+    reset is the saved one. The fleet's ref is brought up to date, so the reset can be saved on top.
+    """
+    try:
+        saved = fleet_store.adopt(path, repo)
+    except StoreError as exc:
+        return None, [f"fleet state: {exc}"]
+    return (None if saved is None else _stories(saved)), []
+
+
+def _reset_remote(repo, path, names, contexts, failures):
     """Save the reset manifest to origin and delete the contexts there.
 
-    Returns what was deleted, the story branches left and any failures.
+    Returns what was deleted, the story branches left and any failures, those given included.
     """
-    done = {"remote_context_refs_deleted": [], "remote_branches_left": [], "remote_failures": []}
+    done = {"remote_context_refs_deleted": [], "remote_branches_left": [], "remote_failures": failures}
     if not names or REMOTE not in _git(repo, "remote").split():
         return done
     try:

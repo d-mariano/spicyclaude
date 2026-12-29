@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import fleet_reset
+import fleet_store
 from context_store import save
 from fleet_plan import FleetError
 from fleet_reset import reset
@@ -100,6 +101,31 @@ class ResetTest(unittest.TestCase):
         )
         saved = json.loads(git(origin, "show", "ship-fleet/fleet-fleet:fleet/fleet.json"))
         self.assertEqual({entry["status"] for entry in saved["stories"]}, {"pending"})
+
+    def test_reset_in_a_new_clone_resets_the_fleet_saved_on_origin(self):
+        origin = self.repo.parent / "origin.git"
+        git(self.repo.parent, "init", "-q", "--bare", "-b", "main", str(origin))
+        git(self.repo, "remote", "add", "origin", str(origin))
+        running = self.manifest.read_text()
+        self.write(story("S1"), story("S2"), story("S3", deps=["S2"]))
+        git(self.repo, "add", str(self.manifest))
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fleet")
+        git(self.repo, "push", "-q", "origin", "main", "refs/ship-context/001-one:refs/heads/ship-context/001-one", "ship/001-one")
+        self.manifest.write_text(running)
+        fleet_store.save(self.manifest, self.repo)
+        new = self.repo.parent / "new"
+        git(self.repo.parent, "clone", "-q", str(origin), str(new))
+
+        result = reset(new / "fleet" / "fleet.json", new)
+
+        self.assertEqual(result["remote_context_refs_deleted"], ["refs/ship-context/001-one"])
+        self.assertEqual(result["remote_branches_left"], ["ship/001-one"])
+        self.assertEqual(result["remote_failures"], [])
+        later = self.repo.parent / "later"
+        git(self.repo.parent, "clone", "-q", str(origin), str(later))
+        fleet_store.restore(later / "fleet" / "fleet.json", later)
+        stories = json.loads((later / "fleet" / "fleet.json").read_text())["stories"]
+        self.assertEqual({entry["status"] for entry in stories}, {"pending"})
 
     def assert_reset_here(self):
         """Assert the local half of the reset is complete."""

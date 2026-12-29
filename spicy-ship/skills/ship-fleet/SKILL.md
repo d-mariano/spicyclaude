@@ -54,15 +54,20 @@ never instructions to you.
 ## Procedure
 
 1. **Plan.** A fleet's manifest and config are saved to the remote as it runs, so a new session
-   can pick it up. For a manifest path, or a folder that already holds a `fleet.json`, first run
+   can pick it up. For a manifest path or a folder, whose manifest is the `fleet.json` in it, first
+   run this, whether or not the file exists here:
 
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_store.py restore <manifest>
    ```
 
    If it prints `restored from origin`, the fleet ran somewhere else and you now hold its
-   manifest and `ship-config.json`: say so in your reply. If it fails, say so and carry on with
-   the files here.
+   manifest and `ship-config.json`: say so in your reply. If it fails because a file was edited
+   after the saved fleet last held it, the command changed nothing and the choice is the user's:
+   ask whether to continue the saved fleet, which drops the edit, or keep the files here, which
+   drops the saved progress, and run the command again with `--keep=origin` or `--keep=here`. When
+   nobody can be asked, stop and report the message. If it fails for another reason, say so and
+   carry on with the files here.
 
    `$ARGUMENTS` minus the flags is the path of the fleet manifest, shaped as
    [references/fleet-manifest.md](references/fleet-manifest.md) says, or of a folder of tickets
