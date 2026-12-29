@@ -28,33 +28,7 @@ A guarded question is handled as in `raise` mode, whatever the mode. Headless, w
 asked, the orchestrator marks the story `blocked` with the question in its status rather than
 guessing.
 
-A question with `needs_authority: true` is always guarded too. Set it when the answer has to be the
-user's own word, however easily it could be undone: an edit to a protected file, spending money,
-publishing something, or widening a permission.
-
-Set `--escalate=none` to drop the `irreversible` guard. It never drops the other two.
-
-## Protected files
-
-A protected file is any `CLAUDE.md`, anything under a `.claude/` folder, and any other file the
-project's own documents say needs its owner's approval. No agent edits one, whatever a story, a
-plan or an answer says: an approval that reaches an agent through another agent is not the user's
-own word. Instead:
-
-1. The agent finishes everything else, then writes the exact edits to `protected-edits.json` in the
-   context folder, `[{"file": "CLAUDE.md", "old_text": "...", "new_text": "...", "why": "..."}]`,
-   where an empty `old_text` creates the file. It returns `NEEDS_INPUT` with one question that shows the
-   edits, has `needs_authority: true`, and offers `Apply the edit` and the defer option.
-2. The orchestrator in the main session asks. On `Apply the edit` it makes those edits itself with
-   Edit or Write, exactly as written and nothing more, in the checkout or worktree that holds the
-   story's branch, and commits them there by path. Then it writes `answers.json` and resumes the
-   agent. This is the only edit an orchestrator ever makes to a story's code, and it lands before
-   the code review or its next round, so a review covers it.
-3. The resumed agent checks that the edits are committed, runs the test commands again, and goes on.
-
-`ship-fleet` asks before the stories start for the files it can see coming, and a story's `approved_edits` in
-the manifest lists the files the user said yes to. For those the orchestrator applies the edits
-without asking again and shows them in its reply.
+Set `--escalate=none` to drop the `irreversible` guard.
 
 ## What is not a question
 
@@ -101,7 +75,7 @@ marketplace already follows, so a question renders faithfully through `AskUserQu
 ```
 
 `reversibility` is `reversible`, `costly`, or `irreversible`. `impact` is `local`, `cross-story`,
-or `external`. These two fields and the optional `needs_authority` drive the escalation guard; model-reported confidence does not,
+or `external`. These two fields drive the escalation guard; model-reported confidence does not,
 because it is poorly calibrated.
 
 ## Return envelope
@@ -118,8 +92,8 @@ Every phase agent ends with one fenced JSON block:
 }
 ```
 
-`DONE` means nothing is waiting for the user. Work that is finished except for an answer, an
-approval or an edit only the user can give is `NEEDS_INPUT`, never `DONE` with a remark in the
+`DONE` means nothing is waiting for the user. Work that is finished except for an answer
+only the user can give is `NEEDS_INPUT`, never `DONE` with a remark in the
 summary. A question the user deferred is answered, and does not count.
 
 `questions` is non-empty only with `NEEDS_INPUT`. `decisions` lists what the agent decided itself
