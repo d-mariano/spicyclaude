@@ -33,3 +33,9 @@ A protected file, such as a `CLAUDE.md`, is one you never edit; the same policy 
 Your reply can be lost when the harness ends the agent that started you. So the last thing you do before you
 reply is Write the return envelope, the JSON alone, to the reply file your instructions name, in
 the story's context folder, replacing an earlier one. Its presence is what says you finished.
+
+## Attribution
+
+A commit or a pull request carries the attribution your own harness tells you to add, or none. Never put
+an attribution line or a model's name into a prompt for another agent, which may run on another
+model, and leave out one that a prompt gives you.

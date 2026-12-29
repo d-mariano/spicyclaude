@@ -33,6 +33,9 @@ if either does you run the command once yourself and use its output instead:
   one gate. Any of these in `$ARGUMENTS` is appended after the plugin options; arguments beat every
   other source.
 
+When the command prints lines on stderr saying that a value is not the plugin option's, repeat
+them in your reply, so the user knows which setting won.
+
 Never pass an unexpanded `${user_config...}` value into a shell command; the command is refused
 before it runs. `${CLAUDE_PLUGIN_ROOT}` is substituted by the harness before you see it and is fine.
 

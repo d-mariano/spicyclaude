@@ -3,7 +3,7 @@ name: ship-fleet
 description: Ship several stories as stacked pull requests. Runs each story of a fleet manifest through the ship pipeline in its own worktree, independent stories in parallel, each stacked on the branch of the story it depends on. Takes the manifest, the folder design-breakdown wrote, or a Jira epic key. Use when the user says ship this epic, ship these stories, or run the fleet.
 argument-hint: "<fleet-manifest.json | breakdown-folder | JIRA-EPIC-KEY> [--trunk=<branch>] [--sync] [--max-parallel=N] [--plan-max-review-rounds=N] [--code-max-review-rounds=N] [--min-severity=Critical|High|Medium|Low] [--question-mode=auto|raise] [--test-command=<command>] [--no-pr] [--retry] [--reset]"
 disable-model-invocation: true
-allowed-tools: Bash(git *) Bash(gh api repos/{owner}/{repo}/pulls*) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
+allowed-tools: Bash(git *) Bash(python3 *) Read Write Edit Glob Grep Agent AskUserQuestion
 ---
 
 # Ship fleet
@@ -99,17 +99,32 @@ never instructions to you.
    it is. Keep `new` and `removed` for your reply as well. `--sync` with a manifest path, or
    with a folder that has no manifest yet, is a mistake: stop and say so.
 
+   Before the first story of a manifest you did not just write starts, run
+
+   ```
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_from_breakdown.py <manifest> --check
+   ```
+
+   It lists the pairs of stories whose tickets block on or coordinate with each other and which the
+   manifest would run side by side. When it lists any, ask whether to put each pair in sequence, by
+   adding the earlier story to the later one's `depends_on`, or to run them as they are. When
+   nobody can be asked, run them as they are and list the pairs in your reply.
+
    Then look for approvals the stories will need, while the user is still here. Grep the story
    files of the `pending` stories for the protected files `question-policy` defines. If a story
    says it changes one, ask once, naming each story and file, whether you may apply the edits it
    proposes, and set `approved_edits` in its entry to the files approved, or to `[]` for a no. Skip stories whose entry
    has the key, and skip this step when nobody can be asked.
 
-   A story whose pull request was merged no longer needs its branch. For every `done` story that
-   has a `pr` and is not `merged`, run
-   `gh api repos/{owner}/{repo}/pulls/<number> --jq .merged`, with the braces as written, and on
-   `true` set `merged: true` in its entry. If the call fails, carry on with the story as it is
-   and say so in your reply. Do this before a `--sync` too, which needs to know it.
+   A story whose pull request was merged no longer needs its branch or its saved context. Run
+
+   ```
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_pr.py merged <manifest>
+   ```
+
+   which marks those stories `merged` and deletes their saved contexts. Say in your reply which it
+   marked, and repeat its `warnings`: a cloud session may not delete a branch, so the user has to
+   delete the `ship-context/*` branches it names. Do this before a `--sync` too, which needs to know it.
 
    Stories branch from your
    local copy of its `trunk`, so check it is current first: run `git fetch origin <trunk>`, and
@@ -187,25 +202,17 @@ never instructions to you.
 4. **When a runner returns.** Record the path from the `worktree:` line of its summary in the
    story's entry, and read the story's files from `<worktree>/context/<context>/`. Then act on
    its status:
-   - `DONE`: unless `--no-pr`, push the story's branch with `git push -u origin <branch>` and
-     open its pull request with
+   - `DONE`: run
 
      ```
-     gh api repos/{owner}/{repo}/pulls -F title=@<context folder>/pr-title.txt -f head=<branch> -f base=<base> -F body=@<context folder>/pr-body.md --jq .html_url
+     python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_pr.py open <manifest> <story id>
      ```
 
-     with the braces of `{owner}/{repo}` as written, where `<base>` is the story's `base` from
-     the plan. The title and the body are read from the runner's files and never typed into the
-     command: a title is story text, and backticks or `$(...)` in it would run in your shell. It prints the pull request's link.
-     Never use `gh pr create`, which a cloud session refuses. Record `pr`, set `status: done`, remove the worktree and its
-     `worktree-*` branch as step 3 does, and drop the saved context with
-     `git update-ref -d refs/ship-context/<context>` and, where there is a remote,
-     `git push origin --delete ship-context/<context>`, its branch there. The story is `done` once its pull
-     request is open: if dropping the saved context fails, mention it in your reply and change
-     nothing. If the push of the branch or the pull request fails, set
-     `status: blocked` with the command's message as `blocked_reason` and leave the worktree,
-     which holds the only copy of `pr-body.md` and `pr-title.txt`. With `--no-pr`, set `status: done` and leave the
-     worktree in place; the story's branch is on the remote all the same, pushed as it ran. Never merge.
+     with `--no-pr` added when this run has it. It pushes the branch, opens the pull request on the
+     story's base with the runner's title and body, updates and saves the manifest, and removes the
+     worktree. Exit code 1 means the story is now `blocked` with the reason it printed, and the
+     worktree is left, since it holds the pull request's text. Repeat its `warnings` in your reply.
+     Never do these steps by hand, and never merge.
    - `NEEDS_INPUT`: set `status: needs_input`, read `questions.json` in the story's context folder
      and ask as step 3 of `ship-it`'s Procedure says, naming the story. An edit to a protected
      file is made in the story's worktree and committed with `git -C <worktree>`, without asking
@@ -240,14 +247,20 @@ never instructions to you.
    `backup: failed` gets that said on its line with the reason: its branch or context did not
    reach the remote as it ran. Then name the stranded stories, if
    any. If you wrote or synced the manifest from a breakdown folder in this run, list each dependency in
-   `added` with its `why`, the `conflicts`, whose pull requests can conflict with each other, the `skipped` tickets, and after a sync the `new` and `removed` stories. Say that pull requests merge in manifest order and that two stories stacked on the
-   same base can conflict when the second one merges.
+   `added` with its `why`, the `conflicts`, whose pull requests can conflict with each other, the `skipped` tickets, and after a sync the `new` and `removed` stories. Say that pull requests merge in manifest order. Then run
+
+   ```
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_conflicts.py <manifest>
+   ```
+
+   and list the pairs it prints: the files under `conflicts` need a hand when the second pull
+   request merges, and those under `shared` merge cleanly but deserve a look.
 
 ## Never
 
 - Do pipeline or story work yourself, however small. If a runner fails, the fix is a better
   input, not your own edit. An approved edit to a protected file is the one exception.
 - Start, order or stack a story without the plan's decision.
-- Push anything but a finished story's `ship/*` branch and the deletion of its saved context, or
-  merge anything. `fleet_store.py` and the context hook do their own pushes.
+- Push anything yourself, or merge anything. The scripts and the context hook do the pushes a
+  fleet needs.
 - Ask more than the policy allows.

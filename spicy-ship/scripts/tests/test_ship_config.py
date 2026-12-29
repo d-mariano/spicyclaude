@@ -409,6 +409,19 @@ class GateFlagsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, self.DEFAULT_LINE + "\n")
 
+    def test_a_source_that_beats_a_plugin_option_is_named(self):
+        argv = ["--plugin-config", "planMaxReviewRounds=1", "--plugin-config", "minSeverity=High", "--code-min-severity=Critical"]
+        code, out, err = run_main(argv, project={"review": {"plan": {"max_rounds": 2}}})
+        self.assertEqual((code, json.loads(out)["review"]["plan"]["max_rounds"]), (0, 2))
+        self.assertEqual(err.splitlines(), [
+            "ship_config: review.plan.max_rounds is 2 from the project file .claude/spicyclaude.json, not 1 from the plugin option planMaxReviewRounds",
+            "ship_config: review.code.min_severity is Critical from an argument, not High from the plugin option minSeverity",
+        ])
+
+    def test_a_source_that_agrees_with_the_plugin_option_is_not_named(self):
+        argv = ["--plugin-config", "escalate=irreversible", "--escalate=irreversible"]
+        self.assertEqual(run_main(argv)[2], "")
+
     def test_without_gate_flags_prints_full_json(self):
         code, out, err = run_main([])
         self.assertEqual((code, err), (0, ""))

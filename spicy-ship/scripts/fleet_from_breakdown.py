@@ -21,6 +21,10 @@ pending story, and a pending story whose ticket is gone is dropped. Started
 stories on separate branches cannot be chained any more. A ticket that only
 coordinates with them is not made to wait and is reported as a conflict; one
 that blocks on them is an error until their pull requests are merged.
+
+With --check the first argument is a manifest somebody wrote by hand. Nothing is written: it
+prints the stories whose tickets block on or coordinate with each other and which the manifest
+would still run side by side.
 """
 
 import argparse
@@ -94,6 +98,39 @@ def build(folder, trunk=None, *, sync=False):
     }
 
 
+def unordered(manifest_path):
+    """Return the pairs of stories a manifest runs side by side although their tickets name each other.
+
+    Each is {"story", "with", "why"}, in manifest order. Stories without ticket frontmatter are
+    passed over, as are pairs that have both started or of which one is merged.
+    """
+    path = Path(manifest_path)
+    manifest = _previous(path, True)
+    stories = {story["id"]: story for story in manifest["stories"]}
+    deps = {sid: story["depends_on"] for sid, story in stories.items()}
+    tickets, ids = {}, {}
+    for sid, story in stories.items():
+        fields = _frontmatter(path.parent / story["story"])
+        if fields:
+            tickets[sid] = fields
+            ids[fields.get("breakdown_id")] = sid
+    order = list(stories)
+    found = {}
+    for sid, fields in tickets.items():
+        for key in LIST_KEYS:
+            for ticket in fields.get(key) or ():
+                other = ids.get(ticket)
+                if other in (None, sid) or other in _ancestors(sid, deps) or sid in _ancestors(other, deps):
+                    continue
+                pair = tuple(sorted((sid, other), key=order.index))
+                entries = [stories[each] for each in pair]
+                if any(entry.get("merged") for entry in entries) or all(entry["status"] != "pending" for entry in entries):
+                    continue
+                found.setdefault(pair, f"{sid} {'blocks on' if key == 'blocks_on' else 'coordinates with'} {other}")
+    pairs = sorted(found, key=lambda pair: [order.index(sid) for sid in pair])
+    return [{"story": later, "with": earlier, "why": found[earlier, later]} for earlier, later in pairs]
+
+
 def _previous(target, sync):
     if not sync:
         if target.exists():
@@ -103,17 +140,16 @@ def _previous(target, sync):
         manifest = json.loads(target.read_text())
         decide(manifest)
     except (OSError, json.JSONDecodeError, FleetError) as exc:
-        raise BreakdownError(f"cannot sync {target}: {exc}") from exc
+        raise BreakdownError(f"cannot read the manifest {target}: {exc}") from exc
     return manifest
 
 
 def _tickets(folder):
     tickets, skipped = {}, []
     for path in sorted(folder.glob("*.md")):
-        match = FRONTMATTER.match(path.read_text())
-        if not match:
+        fields = _frontmatter(path)
+        if not fields:
             continue
-        fields = _fields(path, match["body"])
         kind = fields.get("type")
         if kind == "epic":
             continue
@@ -131,6 +167,12 @@ def _tickets(folder):
                 raise BreakdownError(f"{path.name}: {key} must be a list of quoted ids")
         tickets[sid] = {"file": path.name, **{key: fields[key] for key in LIST_KEYS}}
     return tickets, skipped
+
+
+def _frontmatter(path):
+    """Return a ticket's frontmatter fields, empty when the file has none."""
+    match = FRONTMATTER.match(path.read_text())
+    return _fields(path, match["body"]) if match else {}
 
 
 def _fields(path, body):
@@ -252,13 +294,14 @@ def _stack(deps, order, started):
 def main(argv=None):
     """CLI entry point: print what was written as JSON; exit 2 on a contract violation."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", help="the design-breakdown folder")
+    parser.add_argument("folder", help="the design-breakdown folder, or with --check a manifest")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--trunk", help="the branch a new fleet starts from")
     mode.add_argument("--sync", action="store_true", help="rebuild the folder's manifest, keeping progress")
+    mode.add_argument("--check", action="store_true", help="list the related stories a manifest would run side by side")
     args = parser.parse_args(argv)
     try:
-        result = build(args.folder, args.trunk, sync=args.sync)
+        result = unordered(args.folder) if args.check else build(args.folder, args.trunk, sync=args.sync)
     except (BreakdownError, OSError) as exc:
         print(f"fleet_from_breakdown: {exc}", file=sys.stderr)
         return 2

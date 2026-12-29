@@ -175,8 +175,9 @@ verbatim from `decisions.md`, "Advisory findings" listing the findings in the `a
 gate's final decision, never worked out by hand, the plan gate's each with the fixer's `fixed` or
 `rejected`, "Unresolved findings" listing the blocking findings of any gate
 that ended `EXHAUSTED`, with their ids, the plan gate's each with the fixer's `fixed` or `rejected`
-and a note that the fix was not reviewed, and each test command with its result line. Omit an empty
-section. A blocked story gets no `pr-body.md`.
+and a note that the fix was not reviewed, "Low findings, not fixed" listing the `below_floor` list of
+each gate's final decision with title and location, and each test command with its result line. Omit an empty
+section. When your harness gives you an attribution for pull requests, it goes last. A blocked story gets no `pr-body.md`.
 
 ## Rules
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import fleet_from_breakdown
-from fleet_from_breakdown import BreakdownError, build
+from fleet_from_breakdown import BreakdownError, build, unordered
 from fleet_plan import decide
 
 
@@ -196,7 +196,7 @@ class SyncTest(BreakdownTestCase):
 
     def test_needs_a_manifest(self):
         (self.folder / "fleet.json").unlink()
-        with self.assertRaisesRegex(BreakdownError, "cannot sync"):
+        with self.assertRaisesRegex(BreakdownError, "cannot read the manifest"):
             build(self.folder, sync=True)
 
 
@@ -249,6 +249,49 @@ class RefusalTest(BreakdownTestCase):
         self.assertEqual((self.folder / "fleet.json").read_text(), "{}")
 
 
+class UnorderedTest(BreakdownTestCase):
+    """A hand-written manifest that runs related tickets side by side is caught."""
+
+    def hand_written(self, *stories):
+        """Write a manifest of (id, dependencies, extra keys) and return its path."""
+        entries = [
+            {"id": sid, "story": f"{sid}-ticket.md", "depends_on": list(deps), "status": "pending", **extra}
+            for sid, deps, extra in stories
+        ]
+        path = self.folder / "night-1.json"
+        path.write_text(json.dumps({"trunk": "main", "stories": entries}))
+        return path
+
+    def test_related_tickets_without_an_order_are_listed_once(self):
+        self.ticket("01", coordinates_with=["02"])
+        self.ticket("02", coordinates_with=["01"])
+        self.ticket("03", blocks_on=["01"])
+        path = self.hand_written(("01", [], {}), ("02", [], {}), ("03", [], {}))
+        self.assertEqual(unordered(path), [
+            {"story": "02", "with": "01", "why": "01 coordinates with 02"},
+            {"story": "03", "with": "01", "why": "03 blocks on 01"},
+        ])
+
+    def test_an_order_through_another_story_is_enough(self):
+        self.ticket("01")
+        self.ticket("02")
+        self.ticket("03", blocks_on=["01"])
+        self.assertEqual(unordered(self.hand_written(("01", [], {}), ("02", ["01"], {}), ("03", ["02"], {}))), [])
+
+    def test_stories_that_can_no_longer_be_ordered_are_passed_over(self):
+        self.ticket("01")
+        self.ticket("02", coordinates_with=["01"])
+        done = {"status": "done", "branch": "ship/001-a"}
+        for first, second in ((done | {"merged": True}, {}), (done, done)):
+            with self.subTest(first):
+                self.assertEqual(unordered(self.hand_written(("01", [], first), ("02", [], second))), [])
+
+    def test_a_story_without_frontmatter_and_tickets_outside_the_fleet_are_ignored(self):
+        (self.folder / "01-ticket.md").write_text("# Plain story\n")
+        self.ticket("02", blocks_on=["99"], coordinates_with=["01"])
+        self.assertEqual(unordered(self.hand_written(("01", [], {}), ("02", [], {}))), [])
+
+
 class CliTest(BreakdownTestCase):
     """The command prints the result, or exits 2 with the reason."""
 
@@ -272,6 +315,13 @@ class CliTest(BreakdownTestCase):
         code, out, _ = self.run_cli(str(self.folder), "--sync")
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["new"], ["02"])
+
+    def test_check_prints_the_pairs_and_writes_nothing(self):
+        self.ticket("01")
+        self.run_cli(str(self.folder), "--trunk", "main")
+        before = (self.folder / "fleet.json").read_text()
+        self.assertEqual(self.run_cli(str(self.folder / "fleet.json"), "--check")[:2], (0, "[]\n"))
+        self.assertEqual((self.folder / "fleet.json").read_text(), before)
 
     def test_refusal_exits_2(self):
         code, out, err = self.run_cli(str(self.folder), "--trunk", "main")

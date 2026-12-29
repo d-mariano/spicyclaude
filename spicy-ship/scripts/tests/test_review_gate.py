@@ -143,6 +143,7 @@ class AdvisoryTest(unittest.TestCase):
             "blocking": ["F1"],
             "fixable": ["F1", "F2"],
             "advisory": ["F2"],
+            "below_floor": ["F3"],
             "dropped_low_confidence": ["F4"],
             "critical": False,
         })
