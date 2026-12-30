@@ -24,6 +24,7 @@ import story_worktrees
 from context_store import StoreError, has_remote, remote_git
 from fleet_conflicts import commit
 from fleet_plan import FleetError, stacks_on
+from fleet_stack import fetch
 from story_worktrees import git
 
 
@@ -34,6 +35,7 @@ class Left(Exception):
 def straighten(manifest, repo="."):
     """Rebase the stale trees a new story builds on and return {"straightened": [...], "left": [...]}."""
     below = stacks_on(manifest)
+    fetch([story["branch"] for story in manifest["stories"] if story["status"] == "done" and not story.get("merged")], repo)
     trunk = commit(manifest["trunk"], repo)
     done = {"straightened": [], "left": []}
     for tree in _trees(manifest["stories"], below):
@@ -87,6 +89,9 @@ def _move(started, below, old, trunk, repo):
     unfinished = [story for story in started if story["status"] != "done"]
     if unfinished:
         raise Left(f"story {unfinished[0]['id']!r} is still {unfinished[0]['status']}")
+    absent = [story["branch"] for story in started if story["id"] not in old]
+    if absent:
+        raise Left(f"{absent[0]} is not in this clone")
     held = story_worktrees.holders(repo)
     new = {}
     with tempfile.TemporaryDirectory() as tmp:

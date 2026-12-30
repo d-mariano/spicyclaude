@@ -115,6 +115,16 @@ class StraightenTest(unittest.TestCase):
         git(self.repo, "worktree", "add", "-q", str(held), "ship/B")
         self.assertEqual(self.run_it()["left"], [{"stories": ["A", "B"], "why": f"ship/B is checked out in {held}"}])
 
+    def test_a_branch_known_only_from_origin_is_moved_too(self):
+        git(self.repo, "branch", "-D", "ship/B")
+        self.assertEqual(len(self.run_it()["straightened"]), 1)
+        self.assertEqual(self.subjects("ship/B", self.origin), ["story B", "story A"])
+
+    def test_a_branch_that_is_nowhere_leaves_the_chain(self):
+        git(self.repo, "branch", "-D", "ship/B")
+        git(self.repo, "push", "-q", "origin", "--delete", "ship/B")
+        self.assertEqual(self.run_it()["left"], [{"stories": ["A", "B"], "why": "ship/B is not in this clone"}])
+
     def test_a_chain_nothing_waits_on_is_not_touched(self):
         self.stories.pop()
         before = self.refs(self.repo), self.refs(self.origin)

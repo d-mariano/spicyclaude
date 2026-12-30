@@ -60,7 +60,7 @@ def report(manifest, repo="."):
     """Link the chains that are not linked yet and return {"stacks": [...], "overlaps": [...]}."""
     by_id = {story["id"]: story for story in manifest["stories"]}
     lines = chains(manifest)
-    _fetch([by_id[sid]["branch"] for line in lines for sid in line], repo)
+    fetch([by_id[sid]["branch"] for line in lines for sid in line], repo)
     trunk = commit(manifest["trunk"], repo)
     stacks = []
     for line in (line for line in lines if len(line) > 1):
@@ -130,8 +130,8 @@ def _shape(branches, trunk, repo):
     }
 
 
-def _fetch(branches, repo):
-    """Bring origin's copies of the branches into this clone, where it can be reached."""
+def fetch(branches, repo):
+    """Bring origin's copies of the branches into this clone as remote branches, where origin can be reached."""
     if not branches or not has_remote(str(repo)):
         return
     try:
