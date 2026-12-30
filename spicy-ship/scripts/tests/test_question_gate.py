@@ -39,7 +39,7 @@ def asked(*questions, phase="planner"):
 
 
 class DecideTest(unittest.TestCase):
-    """In auto mode only a question that cannot be undone and has no lean goes to the user."""
+    """In auto mode only a question with an escalated property goes to the user, lean or no lean."""
 
     def outcome(self, *questions, answers=None, **settings):
         result = decide(asked(*questions), config(**settings), answers or {})
@@ -48,9 +48,16 @@ class DecideTest(unittest.TestCase):
     def test_a_recommended_question_is_decided(self):
         self.assertEqual(self.outcome(question("Q1")), ("DECIDED", [], ["Hash (Recommended)"]))
 
-    def test_a_recommended_question_is_decided_even_when_it_cannot_be_undone(self):
-        found = self.outcome(question("Q1", reversibility="irreversible", impact="external"), escalate=("irreversible", "external"))
-        self.assertEqual(found, ("DECIDED", [], ["Hash (Recommended)"]))
+    def test_a_question_that_cannot_be_undone_goes_to_the_user_even_with_a_recommendation(self):
+        self.assertEqual(self.outcome(question("Q1", reversibility="irreversible")), ("ASK", ["Q1"], []))
+
+    def test_an_external_question_with_a_recommendation_goes_to_the_user_when_external_is_escalated(self):
+        external = question("Q1", impact="external")
+        self.assertEqual(self.outcome(external), ("DECIDED", [], ["Hash (Recommended)"]))
+        self.assertEqual(self.outcome(external, escalate=("irreversible", "external")), ("ASK", ["Q1"], []))
+
+    def test_a_costly_question_with_a_recommendation_is_decided(self):
+        self.assertEqual(self.outcome(question("Q1", reversibility="costly")), ("DECIDED", [], ["Hash (Recommended)"]))
 
     def test_no_lean_on_something_that_can_be_undone_takes_the_first_option(self):
         for reversibility in ("reversible", "costly"):

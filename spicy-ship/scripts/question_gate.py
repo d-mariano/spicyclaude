@@ -4,9 +4,10 @@
 `question_gate.py <context folder>` reads questions.json, the story's ship-config.json and
 answers.json there. In auto mode it answers every open question itself, with the option the agent
 recommended, or with the first option that is not a deferral when the agent had no lean. Only a
-guarded question is left for the user: one with no recommendation that also has a property
-`questions.escalate` lists, `irreversible` for one that cannot be undone and `external` for one
-whose impact is external. In raise mode every open question is left for the user.
+guarded question is left for the user: one with a property `questions.escalate` lists,
+`irreversible` for one that cannot be undone and `external` for one whose impact is external,
+whether or not the agent recommended an option. In raise mode every open question is left for the
+user.
 
 Each answer it gives is written to answers.json and logged in decisions.md with `auto:` in its
 reason, so the pull request shows it. It prints {"outcome": "ASK" | "DECIDED", "ask": [the
@@ -84,9 +85,7 @@ def _contract(asked, config):
 
 
 def _guarded(question, escalate):
-    """Return whether a question has to go to the user: no lean, and a property the config escalates."""
-    if question.get("recommended"):
-        return False
+    """Return whether a question has to go to the user: it has a property the config escalates."""
     return any(question[field] == value for name, (field, value) in GUARDS.items() if name in escalate)
 
 

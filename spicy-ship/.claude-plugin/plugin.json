@@ -62,8 +62,8 @@
     },
     "escalate": {
       "type": "string",
-      "title": "What stops a story in auto mode",
-      "description": "A question with no recommendation stops the story when it has one of these: irreversible, external. Comma-separated, or none. Flag: --escalate.",
+      "title": "Questions that are always asked",
+      "description": "A question with one of these properties goes to you even in auto mode, whatever the agent recommends: irreversible, external. Comma-separated, or none. Flag: --escalate.",
       "default": "irreversible"
     },
     "maxParallel": {

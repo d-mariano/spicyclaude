@@ -14,19 +14,20 @@ reach the user, from the mode resolved by `ship_config.py`.
 
 | Mode | Agent behavior | Orchestrator behavior |
 |---|---|---|
-| `auto` (default) | decide: take the option you lean to, append it to `decisions.md`, continue. Return only a guarded question (below) | run `question_gate.py` on whatever an agent returned all the same; copy `decisions.md` into the PR body under "Decisions made autonomously" |
+| `auto` (default) | decide: take the option you lean to, append it to `decisions.md`, continue. Return a guarded question (below), and only that, with or without a recommendation | run `question_gate.py` on whatever an agent returned all the same; copy `decisions.md` into the PR body under "Decisions made autonomously" |
 | `raise` | stop and return `NEEDS_INPUT` with the questions | ask at once, write `answers.json`, resume the same agent |
 
-In `auto` mode the user is away and has said so. A question with a recommendation is decided with
-it. A question with no lean that can be undone is decided too: take the option that is cheapest to
+In `auto` mode the user is away and has said so. A question that is not guarded is decided: with
+the recommendation when there is one, and with no lean all the same: take the option that is cheapest to
 undo and say in the decision's `why` that the inputs gave no lean, so the log does not pass a coin
 flip off as a judgement. Every decision is in the pull request, which is where the user objects.
 
 ## The one question that stops a story
 
-A question is guarded when it has no `recommended` option and a property that `escalate` lists.
-The default is `["irreversible"]`: something that cannot be undone and could go either way.
-`"external"` adds a question with no lean whose `impact` is `external`, and `--escalate=none`
+A question is guarded when it has a property that `escalate` lists, whether or not it has a
+`recommended` option: a recommendation is the agent's lean, and the user decides what cannot be
+taken back. The default is `["irreversible"]`: something that cannot be undone.
+`"external"` adds a question whose `impact` is `external`, and `--escalate=none`
 leaves nothing guarded. Nothing else stops a story in `auto` mode.
 
 A guarded question is handled as in `raise` mode. Headless, where nothing can be

@@ -30,7 +30,7 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 
 Each chain of stacked pull requests is linked as a [GitHub stack](https://docs.github.com/rest/pulls/stacks) as its pull requests open, so GitHub shows and merges it as one. A stack merges only when its history is one straight line, so no agent may merge or rebase in a story, and a finished chain that fell behind the trunk is rebased before a new story builds on it. The fleet's last report lists every stack with its number, its pull requests from bottom to top and whether it is straight. The fleet never merges anything.
 
-In `auto` mode a story decides its open questions and logs each decision in its pull request, whatever the story says about stopping to ask. The one question that stops a story is one that cannot be undone and has no recommendation.
+In `auto` mode a story decides its open questions and logs each decision in its pull request, whatever the story says about stopping to ask. The one question that stops a story is one that cannot be undone, recommendation or not.
 
 A story is proved by its test commands. One that names its own keeps it. Otherwise the planner lists them in the plan, from `--test-command` if set and else from what the project documents, one for each language the story touches; the plan reviewer checks they cover the change, and every later step runs exactly those. Document how to run the tests in the project's CLAUDE.md and stories from tickets need nothing more.
 
@@ -113,7 +113,7 @@ Every setting has one name. Its flag, environment variable and plugin option are
 | Severity that forces another round | `--min-severity` | `SPICY_MIN_SEVERITY` | `minSeverity` | `High` |
 | Severity that gets fixed | `--fix-floor` | `SPICY_FIX_FLOOR` | `fixFloor` | `Medium` |
 | Open questions: `auto` or `raise` | `--question-mode` | `SPICY_QUESTION_MODE` | `questionMode` | `auto` |
-| What stops a story in `auto` mode when the question has no recommendation | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
+| Questions that always go to you, even in `auto` mode | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
 | Stories a fleet runs at once | `--max-parallel` | `SPICY_MAX_PARALLEL` | `maxParallel` | 2 |
 | Test command for stories that name none | `--test-command` | `SPICY_TEST_COMMAND` | `testCommand` | none: the planner takes the commands from the project's CLAUDE.md and build files |
 
