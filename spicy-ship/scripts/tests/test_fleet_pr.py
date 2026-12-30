@@ -12,15 +12,9 @@ from unittest.mock import patch
 
 import fleet_pr
 from context_store import save
+from tests import fake_gh
 
-FAKE_GH = """#!/usr/bin/env python3
-import json, os, sys
-with open(os.environ["GH_LOG"], "a") as log:
-    log.write(json.dumps(sys.argv[1:]) + "\\n")
-if os.environ.get("GH_FAIL"):
-    sys.exit("gh: Validation Failed (HTTP 422)")
-print(os.environ["GH_OUT"])
-"""
+NOT_LINKED = "the chain S1, S2 is not linked as a stack: "
 
 
 def git(cwd, *args):
@@ -59,17 +53,7 @@ class FleetPrTest(unittest.TestCase):
             "context": "002-two", "worktree": str(self.worktree),
         }
         self.manifest.write_text(json.dumps({"trunk": "main", "stories": [one, two]}))
-        tools = base / "bin"
-        tools.mkdir()
-        (tools / "gh").write_text(FAKE_GH)
-        (tools / "gh").chmod(0o755)
-        self.gh_log = base / "gh.log"
-        self.gh_log.write_text("")
-        env = patch.dict(os.environ, {
-            "PATH": f"{tools}:{os.environ['PATH']}", "GH_LOG": str(self.gh_log), "GH_OUT": "https://example.test/pull/7",
-        })
-        env.start()
-        self.addCleanup(env.stop)
+        self.gh_log = fake_gh.install(self, base, "https://example.test/pull/7")
 
     def run_main(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -78,7 +62,12 @@ class FleetPrTest(unittest.TestCase):
         return code, json.loads(out.getvalue() or "null"), err.getvalue()
 
     def gh_calls(self):
-        return [json.loads(line) for line in self.gh_log.read_text().splitlines()]
+        return fake_gh.calls(self.gh_log)
+
+    def give_the_story_below_a_pull_request(self):
+        manifest = json.loads(self.manifest.read_text())
+        manifest["stories"][0]["pr"] = "https://example.test/pull/6"
+        self.manifest.write_text(json.dumps(manifest))
 
     def entry(self):
         return json.loads(self.manifest.read_text())["stories"][1]
@@ -92,7 +81,8 @@ class FleetPrTest(unittest.TestCase):
 
     def test_open_pushes_the_branch_and_opens_the_pull_request_on_its_base(self):
         code, result, _ = self.run_main("open", str(self.manifest), "S2")
-        self.assertEqual((code, result["pr"], result["warnings"]), (0, "https://example.test/pull/7", []))
+        self.assertEqual((code, result["pr"]), (0, "https://example.test/pull/7"))
+        self.assertEqual(result["warnings"], [NOT_LINKED + "story 'S1' has no pull request"])
         self.assertIn("ship/002-two", git(self.origin, "branch", "--format=%(refname:short)").splitlines())
         call = self.gh_calls()[0]
         self.assertEqual(call[:2], ["api", "repos/{owner}/{repo}/pulls"])
@@ -142,7 +132,37 @@ class FleetPrTest(unittest.TestCase):
         self.refuse_pushes("refs/heads/ship-fleet")
         code, result, _ = self.run_main("open", str(self.manifest), "S2")
         self.assertEqual((code, self.entry()["status"]), (0, "done"))
-        self.assertIn("fleet state", result["warnings"][0])
+        self.assertIn("fleet state", result["warnings"][-1])
+
+    def test_open_links_the_pull_request_with_the_one_below_as_a_stack(self):
+        self.give_the_story_below_a_pull_request()
+        code, result, _ = self.run_main("open", str(self.manifest), "S2")
+        self.assertEqual((code, result["stack"], result["warnings"]), (0, 5, []))
+        self.assertEqual(self.gh_calls()[-1][-1], '{"pull_requests": [6, 7]}')
+
+    def test_a_refused_stack_is_a_warning_and_the_story_stays_done(self):
+        self.give_the_story_below_a_pull_request()
+        with patch.dict(os.environ, {"GH_STACK_FAIL": "1"}):
+            code, result, _ = self.run_main("open", str(self.manifest), "S2")
+        self.assertEqual((code, result["stack"], self.entry()["status"]), (0, None, "done"))
+        self.assertEqual(result["warnings"], [NOT_LINKED + "gh api failed: gh: Validation Failed (HTTP 422)"])
+        self.assertFalse(self.worktree.exists())
+
+    def test_a_story_on_the_trunk_makes_no_stack(self):
+        manifest = json.loads(self.manifest.read_text())
+        manifest["stories"][1]["depends_on"] = []
+        self.manifest.write_text(json.dumps(manifest))
+        code, result, _ = self.run_main("open", str(self.manifest), "S2")
+        self.assertEqual((code, result["stack"], result["warnings"]), (0, None, []))
+        self.assertEqual(len(self.gh_calls()), 1)
+
+    def test_no_call_goes_to_a_merge_endpoint(self):
+        self.give_the_story_below_a_pull_request()
+        self.run_main("open", str(self.manifest), "S2")
+        self.run_main("merged", str(self.manifest))
+        paths = [arg for call in self.gh_calls() for arg in call if arg.startswith("repos/")]
+        self.assertTrue(paths)
+        self.assertFalse([path for path in paths if "merge" in path.split("?")[0].split("/")])
 
     def test_only_a_started_story_can_be_opened(self):
         before = self.manifest.read_text()

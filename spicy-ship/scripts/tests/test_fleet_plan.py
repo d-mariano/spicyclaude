@@ -305,3 +305,29 @@ class MainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChainsTest(unittest.TestCase):
+    """The lines of finished, unmerged stories, from the trunk up."""
+
+    def chains(self, *stories):
+        return fleet_plan.chains(manifest(*stories))
+
+    def test_a_line_of_finished_stories_is_one_chain(self):
+        found = self.chains(story("A", "done"), story("B", "done", ["A"]), story("C", "done", ["B"]), story("D", "done"))
+        self.assertEqual(found, [["A", "B", "C"], ["D"]])
+
+    def test_a_chain_ends_below_a_story_that_is_not_finished(self):
+        self.assertEqual(self.chains(story("A", "done"), story("B", "running", ["A"]), story("C", deps=["B"])), [["A"]])
+
+    def test_a_merged_story_is_in_no_chain_and_the_one_above_it_starts_one(self):
+        found = self.chains(story("A", "done", merged=True), story("B", "done", ["A"]), story("C", "done", ["B"]))
+        self.assertEqual(found, [["B", "C"]])
+
+    def test_chains_that_fork_share_their_lower_stories(self):
+        found = self.chains(story("A", "done"), story("B", "done", ["A"]), story("C", "done", ["A"]))
+        self.assertEqual(found, [["A", "B"], ["A", "C"]])
+
+    def test_stacks_on_names_the_story_below_or_none_for_the_trunk(self):
+        below = fleet_plan.stacks_on(manifest(story("A", "done", merged=True), story("B", "done", ["A"]), story("C", deps=["B"])))
+        self.assertEqual(below, {"A": None, "B": None, "C": "B"})

@@ -1,6 +1,6 @@
 {
   "name": "spicy-ship",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Unattended story shipping: ship-it for one story, ship-fleet for a manifest of stories, a design-breakdown folder or a Jira epic as stacked pull requests in parallel worktrees, phase agents (explore, plan, review, execute, fix), shared review-loop and question-policy contracts, deterministic config resolution and review gating.",
   "author": {
     "name": "dave",
@@ -62,8 +62,8 @@
     },
     "escalate": {
       "type": "string",
-      "title": "Questions that are always asked",
-      "description": "Comma-separated: irreversible, external, or none. Flag: --escalate.",
+      "title": "What stops a story in auto mode",
+      "description": "A question with no recommendation stops the story when it has one of these: irreversible, external. Comma-separated, or none. Flag: --escalate.",
       "default": "irreversible"
     },
     "maxParallel": {

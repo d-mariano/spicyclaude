@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: refuse Bash calls from spicy-ship agents that break the shell conduct rules."""
+"""PreToolUse hook: refuse Bash calls from spicy-ship agents that break the shell conduct rules.
+
+It also refuses `git merge`, `git pull` and `git rebase`: a story's branch is its base plus its own
+commits in one line, and a merge commit inside a chain keeps GitHub from merging it as a stack.
+"""
 
 import json
 import re
@@ -9,6 +13,7 @@ AGENT_PREFIX = "spicy-ship:"
 OPERATORS = ";|&<>\n"
 SUBSTITUTIONS = ("$(", "`")
 FORBIDDEN_PROGRAMS = ("cd", "ls", "cat", "head", "tail", "find", "grep", "sed", "awk", "tee")
+GIT_HISTORY_COMMANDS = ("merge", "pull", "rebase")
 GIT_OPTIONS_WITH_VALUE = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 ADVICE = (
@@ -21,7 +26,13 @@ def violation(command):
     """Return why a shell command breaks the conduct rules, or None when it is one plain command."""
     words = [word for word in command.split() if not ASSIGNMENT.match(word)]
     program = words[0].rsplit("/", 1)[-1] if words else ""
-    if program == "git" and _git_subcommand(words[1:]) == "grep":
+    subcommand = _git_subcommand(words[1:]) if program == "git" else None
+    if subcommand in GIT_HISTORY_COMMANDS:
+        return (
+            f"`git {subcommand}` is not allowed, since a story's branch stays one line on its base; "
+            "if the story needs something its base lacks, return FAILED and name it"
+        )
+    if subcommand == "grep":
         program = "git grep"
     if program in FORBIDDEN_PROGRAMS or program == "git grep":
         return f"`{program}` is not allowed in the shell"

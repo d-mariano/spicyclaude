@@ -137,7 +137,24 @@ never instructions to you.
    `git fetch origin <branch>:<branch>`, which also brings an older local copy up to date. A
    failure matters only when `git for-each-ref refs/heads/ship` does not list the branch: the
    story's commits are lost, so stop, name the story and the branch, and say `--reset` starts the
-   fleet over. Then run
+   fleet over.
+
+   A story that starts on a finished story's branch gets only what that branch holds. So before
+   planning, run
+
+   ```
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_straighten.py <manifest>
+   ```
+
+   It takes each chain of finished stories that is behind the trunk and that a story not yet
+   started builds on, replays its commits onto the trunk and force pushes its branches with a
+   lease. Say in your reply which chains are in `straightened`: their pull requests now show
+   rewritten commits, and the tests were not run on them again. Say which are in `left` and why:
+   those are unchanged, and a story that builds on one may come back `FAILED` because it lacks
+   something from the trunk. If the command fails, report its message and carry on. Never merge
+   the trunk into a story's branch, and never rebase one by hand.
+
+   Then run
 
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_plan.py <manifest> --max-parallel <N>
@@ -204,11 +221,15 @@ never instructions to you.
 
      with `--no-pr` added when this run has it. It pushes the branch, opens the pull request on the
      story's base with the runner's title and body, updates and saves the manifest, and removes the
-     worktree. Exit code 1 means the story is now `blocked` with the reason it printed, and the
+     worktree. A pull request opened on another story's is linked with it as a GitHub stack, whose
+     number is in `stack`; when GitHub refuses the link the story is `done` all the same and the
+     refusal is in `warnings`. Exit code 1 means the story is now `blocked` with the reason it printed, and the
      worktree is left, since it holds the pull request's text. Repeat its `warnings` in your reply.
      Never do these steps by hand, and never merge.
-   - `NEEDS_INPUT`: set `status: needs_input`, read `questions.json` in the story's context folder
-     and ask as step 3 of `ship-it`'s Procedure says, naming the story. Write `answers.json` there, set `status: running`, and continue the same runner. If the harness cannot continue
+   - `NEEDS_INPUT`: set `status: needs_input` and ask the questions of the runner's envelope as
+     step 3 of `ship-it`'s Procedure says, naming the story. They are the ones `question_gate.py`
+     left for the user; `questions.json` in the story's context folder also holds those it
+     decided, which have an answer in `answers.json` and are never asked. Write `answers.json` there, set `status: running`, and continue the same runner. If the harness cannot continue
      it, resume the story as in step 3: your `answers.json` was saved with the folder, so the
      new runner finds the answer.
    - `FAILED` whose summary starts `interrupted:`: the harness put one of the runner's phase
@@ -242,17 +263,25 @@ never instructions to you.
    `added` with its `why`, the `conflicts`, whose pull requests can conflict with each other, the `skipped` tickets, and after a sync the `new` and `removed` stories. Say that pull requests merge in manifest order. Then run
 
    ```
-   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_conflicts.py <manifest>
+   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/fleet_stack.py <manifest>
    ```
 
-   and list the pairs it prints: the files under `conflicts` need a hand when the second pull
-   request merges, and those under `shared` merge cleanly but deserve a look.
+   which links any chain that is not linked yet and prints the fleet's stacks. List each entry of
+   `stacks`: GitHub's `stack` number, its pull requests from bottom to top, and whether it is
+   `straight`. For one that is not, give the reasons in `not_straight`; GitHub will not merge it
+   as a stack until its history is one line. Give `behind_trunk` when it is above 0 and the files
+   in `trunk_conflicts`, which need a hand before the bottom pull request merges. An entry with
+   `not_linked` is a chain GitHub refused to link: name its stories and repeat the reason, word
+   for word. Then list the pairs in `overlaps`, naming both chains: the files under `conflicts`
+   need a hand when the second chain merges, and those under `shared` merge cleanly but deserve a
+   look. If the command fails, report its message; the stories stay as they are.
 
 ## Never
 
 - Do pipeline or story work yourself, however small. If a runner fails, the fix is a better
   input, not your own edit.
 - Start, order or stack a story without the plan's decision.
-- Push anything yourself, or merge anything. The scripts and the context hook do the pushes a
-  fleet needs.
+- Push anything yourself, or merge anything: no pull request, no stack, and no trunk into a
+  story's branch. The scripts and the context hook do the pushes a fleet needs, and none of them
+  calls a merge endpoint.
 - Ask more than the policy allows.

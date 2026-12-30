@@ -28,6 +28,10 @@ Depends on `spicy-skills` for the craft skills the planner, executor and fixer l
 
 `ship-fleet` reads a [fleet manifest](skills/ship-fleet/references/fleet-manifest.md), or writes one from the folder of tickets the `design-breakdown` skill produces or from a [Jira epic](skills/ship-fleet/references/jira-epic.md) read through the Atlassian MCP server, and keeps its progress in it, so running the same command again resumes the fleet, and `--reset` puts it back at its start. A story whose runner was cut off resumes by itself; one that ended `blocked` is tried again only with `--retry`, which also gives the review gate it stopped at a new budget of rounds. A resume does not read the tickets again; `--sync` does, taking in new and changed tickets while keeping every story that has started. A story starts once the stories it depends on are done and stacks on its dependency's branch; a blocked story holds back only the stories behind it. Pull requests merge in manifest order, and when the fleet ends it lists the ones that will conflict with each other.
 
+Each chain of stacked pull requests is linked as a [GitHub stack](https://docs.github.com/rest/pulls/stacks) as its pull requests open, so GitHub shows and merges it as one. A stack merges only when its history is one straight line, so no agent may merge or rebase in a story, and a finished chain that fell behind the trunk is rebased before a new story builds on it. The fleet's last report lists every stack with its number, its pull requests from bottom to top and whether it is straight. The fleet never merges anything.
+
+In `auto` mode a story decides its open questions and logs each decision in its pull request, whatever the story says about stopping to ask. The one question that stops a story is one that cannot be undone and has no recommendation.
+
 A story is proved by its test commands. One that names its own keeps it. Otherwise the planner lists them in the plan, from `--test-command` if set and else from what the project documents, one for each language the story touches; the plan reviewer checks they cover the change, and every later step runs exactly those. Document how to run the tests in the project's CLAUDE.md and stories from tickets need nothing more.
 
 ## Skills
@@ -59,7 +63,7 @@ Standard library only, so they run wherever Claude Code runs.
 
 - `scripts/ship_config.py` resolves configuration and prints JSON. With `--gate-flags=plan|code` it prints that reviewer's `review_gate.py` flags on one line instead, and with `--from=<ship-config.json>` it renders them from a story's frozen config rather than resolving again. When another source changes what a plugin option set, it says so on stderr.
 - `scripts/review_gate.py` validates a round's findings and prints the loop decision, with the findings under the fix floor in `below_floor` so that the pull request can list them. After round 1 it needs `--prior` (the previous round's findings) and `--fixes` (the fixer's resolutions for that round).
-- `scripts/conduct_guard.py` is a `PreToolUse` hook, wired in `hooks/hooks.json`. It refuses a Bash call from any `spicy-ship` agent that is not one plain command, so a broken conduct rule fails at once instead of prompting.
+- `scripts/conduct_guard.py` is a `PreToolUse` hook, wired in `hooks/hooks.json`. It refuses a Bash call from any `spicy-ship` agent that is not one plain command, so a broken conduct rule fails at once instead of prompting. It also refuses `git merge`, `git pull` and `git rebase`, which would bend a story's branch.
 - `scripts/context_store.py` is a `PostToolUse` hook. It saves a story's context folder to `refs/ship-context/<name>` whenever a file in it is written, and `restore <name>` writes it back, so a story resumes from its last phase after its checkout is lost. Where the repository has an `origin` remote it also pushes that ref, as the branch `ship-context/<name>`, and the story's `ship/*` branch each time the story's state, progress or a reply file is written, and `restore` takes newer progress from there first, so a story resumes on another machine or in a new web session. A failed push exits 2, which the runner sees and reports as `backup: failed`.
 - `scripts/fleet_store.py` does the same for the fleet itself: `save <manifest>` commits the manifest and its `ship-config.json` and pushes them as the branch `ship-fleet/<name>`, and `restore <manifest>` takes what the remote holds when it is newer. It refuses to replace a file that was edited since, such as a manifest changed on the trunk, until `--keep=origin` or `--keep=here` says which one stands. `ship-fleet` saves after every change to the manifest and restores when it starts.
 - `scripts/fleet_reset.py` puts a fleet back at its start, which `ship-fleet --reset` runs: it removes the worktrees and saved contexts of the stories that started, those a new clone knows only from the fleet's saved state included, sets every story to pending and deletes the fleet's `ship-config.json`. Last, it saves the reset manifest to the remote and deletes the saved contexts' branches there, and reports what the remote refused. It never deletes a story's branch, local or pushed, and lists both.
@@ -67,7 +71,10 @@ Standard library only, so they run wherever Claude Code runs.
 - `scripts/fleet_plan.py` validates a fleet manifest, a list of stories with their dependencies, and prints which stories start now, the branch each stacks on, and how many stories are in each status. Stories that do not depend on each other start together, up to `--max-parallel`.
 - `scripts/fleet_pr.py` finishes a story: `open <manifest> <story id>` pushes its branch, opens its pull request, updates and saves the manifest and removes the worktree, and marks the story blocked if the push or the pull request fails. `merged <manifest>` marks the stories whose pull request was merged and deletes their saved contexts, which are kept until then.
 - `scripts/pr_notes.py` prints the notes your own account left on a story's open pull request that its description does not mark as handled. It names other people's comments without their text.
-- `scripts/fleet_conflicts.py` merges every two finished stories that are not stacked on each other, in memory, and lists the files that will conflict and those both change.
+- `scripts/fleet_conflicts.py` merges every two finished chains in memory and finds the files that will conflict and those both change.
+- `scripts/fleet_stack.py` links each chain of pull requests as a GitHub stack, which `fleet_pr.py` does as it opens them, and prints the fleet's stacks: the number, the pull requests from bottom to top, whether the history is one straight line, how it stands against the trunk, and what two chains both changed. It never merges.
+- `scripts/fleet_straighten.py` rebases a finished chain that is behind the trunk before a new story builds on it, and force pushes its branches with a lease, so that no story has to merge the trunk into its branch.
+- `scripts/question_gate.py` decides the open questions of a story that its question mode keeps from the user, and logs each decision for the pull request.
 
 Run the tests with:
 
@@ -106,7 +113,7 @@ Every setting has one name. Its flag, environment variable and plugin option are
 | Severity that forces another round | `--min-severity` | `SPICY_MIN_SEVERITY` | `minSeverity` | `High` |
 | Severity that gets fixed | `--fix-floor` | `SPICY_FIX_FLOOR` | `fixFloor` | `Medium` |
 | Open questions: `auto` or `raise` | `--question-mode` | `SPICY_QUESTION_MODE` | `questionMode` | `auto` |
-| Questions always asked | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
+| What stops a story in `auto` mode when the question has no recommendation | `--escalate` | `SPICY_ESCALATE` | `escalate` | `irreversible` |
 | Stories a fleet runs at once | `--max-parallel` | `SPICY_MAX_PARALLEL` | `maxParallel` | 2 |
 | Test command for stories that name none | `--test-command` | `SPICY_TEST_COMMAND` | `testCommand` | none: the planner takes the commands from the project's CLAUDE.md and build files |
 
