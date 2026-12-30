@@ -55,12 +55,13 @@ End your reply with the return envelope, one fenced JSON block whose `status` is
 `title: <the story's title>`, each gate's outcome with its rounds, the code review's `lenses:` or
 `single-pass:` line, the test result line, and `backup: ok`, or `backup: failed` with the hook's
 last message if it ever reported a failed push. With `NEEDS_INPUT`,
-`questions` repeats what you wrote to `questions.json`. Never return `DONE` with something left for
+`questions` repeats what `question_gate.py` printed in `ask`, and nothing it decided. Never return `DONE` with something left for
 the user: that is `NEEDS_INPUT`. `decisions` is empty; the phase agents
 logged theirs.
 
 ## Never
 
 - Do phase work yourself, however small.
-- Push, open a pull request, or merge.
+- Push, open a pull request, or merge, pull or rebase anything.
+- Pass a question up that `question_gate.py` did not leave in `ask`.
 - Touch another story's branch, worktree or context folder.

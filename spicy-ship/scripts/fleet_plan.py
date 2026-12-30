@@ -43,13 +43,14 @@ def decide(manifest, *, max_parallel=2):
     """
     if max_parallel < 1:
         raise FleetError("max-parallel must be at least 1")
-    stories, tips = _validate(manifest)
+    below = stacks_on(manifest)
+    stories = manifest["stories"]
     by_id = {story["id"]: story for story in stories}
     active, ready, blocked, stranded = [], [], [], []
     halted = set()
     for story in stories:
         sid, status, deps = story["id"], story["status"], story["depends_on"]
-        tip = _unmerged_tip(sid, tips, by_id)
+        tip = below[sid]
         run = {"story": sid, "base": manifest["trunk"] if tip is None else by_id[tip].get("branch")}
         if status in ACTIVE:
             active.append(run)
@@ -79,6 +80,31 @@ def decide(manifest, *, max_parallel=2):
         "stranded": stranded,
         "counts": counts,
     }
+
+
+def stacks_on(manifest):
+    """Validate the manifest and map each story's id to the unmerged story it stacks on, or None for the trunk."""
+    stories, tips = _validate(manifest)
+    by_id = {story["id"]: story for story in stories}
+    return {story["id"]: _unmerged_tip(story["id"], tips, by_id) for story in stories}
+
+
+def chains(manifest):
+    """Return the lines of finished, unmerged stories, each a list of ids from the trunk up.
+
+    A line ends at a story no finished story builds on. Lines that fork share their lower stories.
+    """
+    below = stacks_on(manifest)
+    waiting = [story["id"] for story in manifest["stories"] if story["status"] == "done" and not story.get("merged")]
+    lines = []
+    for top in waiting:
+        if any(below[other] == top for other in waiting):
+            continue
+        line = [top]
+        while below[line[0]] is not None:
+            line.insert(0, below[line[0]])
+        lines.append(line)
+    return lines
 
 
 def _validate(manifest):

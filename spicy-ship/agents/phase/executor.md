@@ -52,7 +52,8 @@ the envelope.
 
 ## Questions mid-execution
 
-A fork the plan does not settle is a question.
+A fork the plan does not settle is a question, and in `auto` mode you decide it as the question
+policy says and carry on.
 Before returning `NEEDS_INPUT`, commit the parent tasks that are complete so nothing is lost.
 
 ## Output

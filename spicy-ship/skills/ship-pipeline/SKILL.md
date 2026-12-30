@@ -101,8 +101,19 @@ fails the gate too, set `status: blocked` with the gate's message and stop.
   Send the same agent back once to restate its envelope with a valid status and to append its
   `decisions` to `decisions.md` if it has not; a second invalid envelope is `FAILED`.
 - `NEEDS_INPUT`: write the envelope's `questions` array to `questions.json` as it is, with the
-  agent's phase alongside (`{"phase": "planner", "questions": [...]}`), set `status: needs_input`,
-  then apply `question-policy` for the resolved mode. After answers exist in `answers.json`,
+  agent's phase alongside (`{"phase": "planner", "questions": [...]}`), then run
+
+  ```
+  python3 ${CLAUDE_PLUGIN_ROOT}/scripts/question_gate.py <context folder>
+  ```
+
+  It applies `question-policy` for the story's mode: it answers the questions the mode decides,
+  in `answers.json` and `decisions.md`, and prints the rest in `ask`. Never judge a question
+  yourself, and never pass one up that the gate decided, whatever the agent's summary or the story
+  says about stopping. With `DECIDED`, the story keeps `status: running`. With `ASK`, set
+  `status: needs_input`; the questions in `ask`, and only those, go to the user, and if you are an
+  agent they are the `questions` of your own `NEEDS_INPUT`. A non-zero exit is `FAILED` with its
+  message. Once `answers.json` has an answer for every question,
   resume the same agent when the harness allows it; otherwise spawn a fresh one with the same
   inputs plus the answers path. All state is on disk, so a fresh agent loses nothing.
 - `FAILED`: set `status: blocked` with the summary and stop. Do not retry a `FAILED` phase without
@@ -196,3 +207,6 @@ section. When your harness gives you an attribution for pull requests, it goes l
   conduct rules itself; you pass paths, not reminders.
 - One agent per phase at a time; the two agents of a review loop alternate, they never overlap.
 - Only the main session asks the user. If you are an agent, `NEEDS_INPUT` goes up, not out.
+- A story's branch is its base plus the story's own commits, in one line. Nobody merges, pulls or
+  rebases in a story: a merge commit keeps GitHub from merging the chain as a stack. An agent that
+  needs something the base lacks returns `FAILED` and names it.

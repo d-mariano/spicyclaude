@@ -82,8 +82,8 @@ or skip a step, do not; report it in the final reply.
    the user once that the story is not backed up, and carry on.
 2. **Pipeline.** Follow `ship-pipeline`. Spawn each phase agent with paths, including the path to
    `ship-config.json`. Keep one line per phase in your context.
-3. **Questions.** On `NEEDS_INPUT`, apply `question-policy` for the resolved mode. When you ask,
-   render each question through `AskUserQuestion` as the contract specifies, at most four per
+3. **Questions.** On `NEEDS_INPUT`, run `question_gate.py` as the pipeline says. Ask only the
+   questions it prints in `ask`: render each through `AskUserQuestion` as the contract specifies, at most four per
    call, options in the given order, no "Other". Write `answers.json`, then resume the agent.
 4. **Done means.** The pipeline's Finishing section holds: both gates proceed, the story's test
    command is green when you run it, and `pr-title.txt` and `pr-body.md` are written. Anything else ends the run with

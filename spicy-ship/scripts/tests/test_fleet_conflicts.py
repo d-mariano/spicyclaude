@@ -1,15 +1,12 @@
-"""Tests for fleet_conflicts: which open pull requests of a fleet touch each other."""
+"""Tests for fleet_conflicts: which finished chains of a fleet touch each other."""
 
-import io
-import json
 import subprocess
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fleet_conflicts
 from fleet_conflicts import compare
+from fleet_plan import FleetError
 
 
 def git(cwd, *args):
@@ -55,12 +52,12 @@ class CompareTest(unittest.TestCase):
     def test_the_same_line_is_a_conflict(self):
         self.finish("A", {"README.md": (3, "a")})
         self.finish("B", {"README.md": (3, "b")})
-        self.assertEqual(self.pairs(), [{"stories": ["A", "B"], "conflicts": ["README.md"], "shared": []}])
+        self.assertEqual(self.pairs(), [{"chains": [["A"], ["B"]], "conflicts": ["README.md"], "shared": []}])
 
     def test_distant_lines_of_one_file_are_shared_and_not_a_conflict(self):
         self.finish("A", {"README.md": (1, "a")})
         self.finish("B", {"README.md": (18, "b")})
-        self.assertEqual(self.pairs(), [{"stories": ["A", "B"], "conflicts": [], "shared": ["README.md"]}])
+        self.assertEqual(self.pairs(), [{"chains": [["A"], ["B"]], "conflicts": [], "shared": ["README.md"]}])
 
     def test_stories_that_touch_different_files_are_left_out(self):
         self.finish("A", {"a.txt": "a"})
@@ -75,11 +72,17 @@ class CompareTest(unittest.TestCase):
         self.stories[-1]["status"] = "running"
         self.assertEqual(self.pairs(), [])
 
-    def test_a_file_told_for_the_stories_below_is_not_repeated(self):
+    def test_chains_are_compared_at_their_tops_and_named_from_the_bottom(self):
         self.finish("A", {"notes.md": "a"})
         self.finish("B", {"notes.md": "b"})
         self.finish("C", {"other.md": "c"}, deps=["B"])
-        self.assertEqual([pair["stories"] for pair in self.pairs()], [["A", "B"]])
+        self.assertEqual(self.pairs(), [{"chains": [["A"], ["B", "C"]], "conflicts": ["notes.md"], "shared": []}])
+
+    def test_chains_that_fork_are_compared_above_the_story_they_share(self):
+        self.finish("A", {"notes.md": "a"})
+        self.finish("B", {"b.txt": "b"}, deps=["A"])
+        self.finish("C", {"c.txt": "c"}, deps=["A"])
+        self.assertEqual(self.pairs(), [])
 
     def test_a_branch_known_only_from_origin_is_compared(self):
         self.finish("A", {"notes.md": "a"})
@@ -95,14 +98,9 @@ class CompareTest(unittest.TestCase):
         self.pairs()
         self.assertEqual((git(self.repo, "for-each-ref"), git(self.repo, "status", "--porcelain")), before)
 
-    def test_the_cli_prints_json_and_a_missing_branch_exits_1(self):
+    def test_a_branch_that_is_nowhere_raises(self):
         self.finish("A", {"notes.md": "a"})
         self.finish("B", {"notes.md": "b"})
-        manifest = self.repo / "fleet.json"
-        for branch, expected in (("ship/B", 0), ("ship/gone", 1)):
-            self.stories[1]["branch"] = branch
-            manifest.write_text(json.dumps({"trunk": "main", "stories": self.stories}))
-            out, err = io.StringIO(), io.StringIO()
-            with self.subTest(branch), redirect_stdout(out), redirect_stderr(err):
-                self.assertEqual(fleet_conflicts.main([str(manifest), "--repo", str(self.repo)]), expected)
-            self.assertEqual(bool(out.getvalue()), expected == 0)
+        self.stories[1]["branch"] = "ship/gone"
+        with self.assertRaisesRegex(FleetError, "ship/gone is not in this clone"):
+            self.pairs()

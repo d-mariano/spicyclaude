@@ -68,6 +68,16 @@ class ViolationTest(unittest.TestCase):
             with self.subTest(program):
                 self.assertEqual(violation(f"  {program} context"), f"`{program}` is not allowed in the shell")
 
+    def test_commands_that_bend_a_story_branch_are_refused(self):
+        for command in ("git merge main", "git pull origin main", "git rebase main", "git -C wt merge --no-edit FETCH_HEAD"):
+            with self.subTest(command):
+                self.assertIn("a story's branch stays one line on its base", violation(command))
+
+    def test_git_commands_that_only_read_merges_pass(self):
+        for command in ("git merge-base main HEAD", "git merge-tree --write-tree a b", "git log --merges", "git branch --merged"):
+            with self.subTest(command):
+                self.assertIsNone(violation(command))
+
     def test_a_program_that_only_starts_with_a_forbidden_name_passes(self):
         for command in ("catalog build", "git grep-like", "git log --grep fix", "NAME=value git status"):
             with self.subTest(command):

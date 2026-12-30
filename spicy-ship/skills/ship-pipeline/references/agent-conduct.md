@@ -24,10 +24,21 @@ outright; when it does, make the call again the plain way.
 
 You cannot ask the user. Apply the question policy, `../../question-policy/SKILL.md` relative to
 this file, for the `questions.mode` in the story's `ship-config.json`; it also defines the envelope
-every reply ends with, and what counts as a question at all.
+every reply ends with, and what counts as a question at all. In `auto` mode you decide and log,
+whatever the story or a project file says about stopping to ask or leaving a question for its
+owner: the mode is the user's choice for this run, and the policy says what deciding takes.
 
 An edit the story needs in a `CLAUDE.md`, or in another file the project says its owner has to approve,
 is not a question: make it like any other edit and log it as a decision. The user sees it in the pull request and approves it by merging.
+
+## The branch
+
+Commit on the story's branch and change its history in no other way: never `git merge`, `git pull`
+or `git rebase`, which `conduct_guard.py` refuses. The branch has to stay its base plus the story's
+own commits, in one line, for GitHub to merge the chain as a stack. If the story needs something
+the base does not hold, such as a file that reached the trunk later, return `FAILED` and name it;
+the fleet brings a stale base up to date before a story starts, and what is still missing is the
+user's to sort out.
 
 ## Reply file
 

@@ -3,7 +3,8 @@
 
 `fleet_pr.py open <manifest> <story id>` pushes the story's branch, opens its pull request on the
 branch the plan stacks it on, marks the story done in the manifest, saves the fleet's state and
-removes the story's worktree. The title and body are read from pr-title.txt and pr-body.md in the
+removes the story's worktree. A pull request opened on top of another story's is linked with it as
+a GitHub stack; a refused link is a warning and the story stays done. The title and body are read from pr-title.txt and pr-body.md in the
 story's context folder and never pass through a shell. If the push or the pull request fails, the
 story is marked blocked with the reason, its worktree stays, and the exit code is 1. With --no-pr
 the story is only marked done.
@@ -18,27 +19,28 @@ Both print what they did as JSON. Anything that failed without changing the outc
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 
+import fleet_stack
 import fleet_store
 import story_worktrees
 from context_store import REF_PREFIX, StoreError, git, has_remote, push, remote_git, remote_ref, remote_refs
-from fleet_plan import FleetError, decide
+from fleet_plan import FleetError, chains, decide
+from fleet_stack import gh
 
 TITLE, BODY = "pr-title.txt", "pr-body.md"
 
 
 def open_pr(manifest_path, story_id, repo=".", *, no_pr=False):
-    """Finish a story and return {"story", "pr", "warnings"}; raise FleetError after marking it blocked."""
+    """Finish a story and return {"story", "pr", "stack", "warnings"}; raise FleetError after marking it blocked."""
     path = Path(manifest_path)
     manifest = _load(path)
     bases = {run["story"]: run["base"] for run in decide(manifest)["active"]}
     if story_id not in bases:
         raise FleetError(f"story {story_id!r} is not a started story of {path}")
     story = next(entry for entry in manifest["stories"] if entry["id"] == story_id)
-    link, warnings = None, []
+    link, stack, warnings = None, None, []
     if not no_pr:
         try:
             worktree, link = _publish(story, bases[story_id], repo)
@@ -49,13 +51,15 @@ def open_pr(manifest_path, story_id, repo=".", *, no_pr=False):
         story["pr"] = link
         story.pop("worktree", None)
     story["status"] = "done"
+    if link:
+        stack, warnings = _stack(manifest, story_id, repo)
     warnings += _store(path, manifest, repo)
     if link:
         try:
             story_worktrees.remove(repo, worktree)
         except FleetError as exc:
             warnings.append(f"the worktree {worktree} is still there: {exc}")
-    return {"story": story_id, "pr": link, "warnings": warnings}
+    return {"story": story_id, "pr": link, "stack": stack, "warnings": warnings}
 
 
 def record_merged(manifest_path, repo="."):
@@ -69,7 +73,7 @@ def record_merged(manifest_path, repo="."):
             continue
         number = story["pr"].rstrip("/").rsplit("/", 1)[-1]
         try:
-            if _gh(repo, f"repos/{{owner}}/{{repo}}/pulls/{number}", "--jq", ".merged") == "true":
+            if gh(repo, f"repos/{{owner}}/{{repo}}/pulls/{number}", "--jq", ".merged") == "true":
                 story["merged"] = True
                 merged.append(story)
         except FleetError as exc:
@@ -89,11 +93,22 @@ def _publish(story, base, repo):
     title = _read(context / TITLE)
     _read(context / BODY)
     push(str(repo), f"refs/heads/{branch}:refs/heads/{branch}")
-    link = _gh(
+    link = gh(
         repo, "repos/{owner}/{repo}/pulls", "-f", f"title={title}", "-f", f"head={branch}", "-f", f"base={base}",
         "-F", f"body=@{context / BODY}", "--jq", ".html_url",
     )
     return worktree, link
+
+
+def _stack(manifest, story_id, repo):
+    """Link the chain that ends at a story as a GitHub stack; return its number and a warning when refused."""
+    line = next(line for line in chains(manifest) if line[-1] == story_id)
+    if len(line) < 2:
+        return None, []
+    try:
+        return fleet_stack.link_chain(manifest, line, repo), []
+    except FleetError as exc:
+        return None, [f"the chain {', '.join(line)} is not linked as a stack: {exc}"]
 
 
 def _drop_contexts(stories, repo):
@@ -125,17 +140,6 @@ def _store(path, manifest, repo):
     except StoreError as exc:
         return [f"fleet state: {exc}"]
     return []
-
-
-def _gh(repo, *args):
-    """Call the GitHub API through gh, without a shell, and return what it printed."""
-    try:
-        result = subprocess.run(["gh", "api", *args], cwd=repo, capture_output=True, text=True)
-    except OSError as exc:
-        raise FleetError(f"gh cannot run: {exc}") from exc
-    if result.returncode != 0:
-        raise FleetError(f"gh api failed: {result.stderr.strip()}")
-    return result.stdout.strip()
 
 
 def _read(path):
