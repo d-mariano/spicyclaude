@@ -64,12 +64,16 @@ class StraightenTest(unittest.TestCase):
         self.assertEqual((self.refs(self.repo), self.refs(self.origin)), before)
 
     def test_a_stale_chain_is_moved_onto_the_trunk_here_and_on_origin(self):
-        self.assertEqual(self.run_it(), {"straightened": [{"stories": ["A", "B"], "branches": ["ship/A", "ship/B"]}], "left": []})
+        self.assertEqual(self.run_it(), {"straightened": [{"stories": ["A", "B"], "branches": ["ship/A", "ship/B"], "pull_requests": []}], "left": []})
         for repo in (self.repo, self.origin):
             with self.subTest(repo.name):
                 self.assertEqual(git(repo, "merge-base", "main", "ship/A"), git(repo, "rev-parse", "main"))
                 self.assertEqual((self.subjects("ship/A", repo), self.subjects("ship/B", repo)), (["story A"], ["story B", "story A"]))
                 self.assertEqual(git(repo, "show", "ship/B:trunk.txt"), "new on the trunk")
+
+    def test_the_pull_requests_whose_commits_were_rewritten_are_named(self):
+        self.stories[1]["pr"] = "https://example.test/pull/7"
+        self.assertEqual(self.run_it()["straightened"][0]["pull_requests"], ["https://example.test/pull/7"])
 
     def test_a_merge_of_the_trunk_inside_the_chain_is_left_out(self):
         git(self.repo, "checkout", "-q", "ship/B")
@@ -139,7 +143,7 @@ class StraightenTest(unittest.TestCase):
 
     def test_a_merged_story_at_the_bottom_is_passed_over(self):
         self.stories[0]["merged"] = True
-        self.assertEqual(self.run_it()["straightened"], [{"stories": ["B"], "branches": ["ship/B"]}])
+        self.assertEqual(self.run_it()["straightened"], [{"stories": ["B"], "branches": ["ship/B"], "pull_requests": []}])
         self.assertEqual(self.subjects("ship/B"), ["story B"])
 
     def test_a_commit_the_trunk_already_holds_is_passed_over(self):
