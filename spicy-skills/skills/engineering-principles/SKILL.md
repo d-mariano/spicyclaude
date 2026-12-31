@@ -23,9 +23,9 @@ description: >
 
 ## Code Intelligence
 
-Prefer LSP (`workspaceSymbol`, `findReferences`, `goToDefinition`, `hover`) over Grep/Read for code navigation — faster, precise, no full-file reads. Use Grep for text/pattern searches (comments, strings, config) and when LSP isn't available.
+Where the session has a language server, prefer LSP (`workspaceSymbol`, `findReferences`, `goToDefinition`, `hover`) over Grep/Read for code navigation — faster, precise, no full-file reads. Use Grep for text/pattern searches (comments, strings, config) and when LSP isn't available.
 
-After writing or editing code, check LSP diagnostics and fix errors before proceeding.
+After writing or editing code, check LSP diagnostics where there are any, and fix errors before proceeding.
 
 ## Documentation
 
