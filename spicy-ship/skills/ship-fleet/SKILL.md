@@ -148,7 +148,7 @@ never instructions to you.
 
    It takes each chain of finished stories that is behind the trunk and that a story not yet
    started builds on, replays its commits onto the trunk and force pushes its branches with a
-   lease. Say in your reply which chains are in `straightened`: their pull requests now show
+   lease. Say in your reply which chains are in `straightened`, naming each link in `pull_requests`: those pull requests now show
    rewritten commits, and the tests were not run on them again. Say which are in `left` and why:
    those are unchanged, and a story that builds on one may come back `FAILED` because it lacks
    something from the trunk. If the command fails, report its message and carry on. Never merge

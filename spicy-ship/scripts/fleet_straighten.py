@@ -8,8 +8,11 @@ merge commit in the chain, which GitHub then cannot merge as a stack.
 `fleet_straighten.py <manifest>` finds each tree of finished, unmerged stories that is behind the
 trunk and that a story not yet started builds on, replays every branch's own commits onto the
 trunk in a throwaway worktree, and pushes the branches together with a lease, so a branch that
-changed on origin meanwhile is left alone. It prints {"straightened": [...], "left": [...]} as
-JSON; a tree in `left` is unchanged, with the reason. Tests are not run on the moved commits.
+changed on origin meanwhile is left alone. The push skips the repository's push hooks, as every
+push of a fleet does: a hook that runs checks or asks something would stop an unattended run. It
+prints {"straightened": [...], "left": [...]} as JSON. A tree in `straightened` names its stories,
+its branches and the pull requests whose commits were rewritten; a tree in `left` is unchanged,
+with the reason. Tests are not run on the moved commits.
 Run from the repository root.
 """
 
@@ -48,7 +51,11 @@ def straighten(manifest, repo="."):
         except Left as exc:
             done["left"].append({"stories": ids, "why": str(exc)})
         else:
-            done["straightened"].append({"stories": ids, "branches": [story["branch"] for story in started]})
+            done["straightened"].append({
+                "stories": ids,
+                "branches": [story["branch"] for story in started],
+                "pull_requests": [story["pr"] for story in started if story.get("pr")],
+            })
     return done
 
 
