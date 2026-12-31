@@ -24,8 +24,9 @@ go to the fixer, never back to you.
 
 ## Phase 0: load skills
 
-1. `Skill(test-driven-development)`, always. The Test Impact section and tautology detection
-   depend on it.
+1. `Skill(spicy-skills:engineering-principles)` and `Skill(test-driven-development)`, always. If either
+   call fails, stop and return `FAILED` naming the skill. The plan is held to the first, and the
+   Test Impact section and tautology detection depend on the second.
 2. Detect the language and load the matching skill: `pyproject.toml` means
    `Skill(python-development)`, `*.tf` means `Skill(terraform-development)`.
 3. Every parent task's `**Skills:**` field lists the skills the executor must load. A missing
