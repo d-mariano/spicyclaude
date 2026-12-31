@@ -30,7 +30,7 @@ After writing or editing code, check LSP diagnostics where there are any, and fi
 
 - README is a map, not a manual — link to deeper docs, don't inline entire guides
 - Cut history: reversed decisions, removed features, and migration notes belong in `git log`, not docs
-- Document what exists now, not what used to exist or what's planned
+- Document what exists now, not what used to exist. A plan lives in a file that is plainly a plan, never mixed into a doc of what exists
 - Same rule applies to comments — no "we used to do X" or "previously Y was needed"
 - Don't restate what readable code already says — document the non-obvious: invariants, gotchas, intentional constraints
 
