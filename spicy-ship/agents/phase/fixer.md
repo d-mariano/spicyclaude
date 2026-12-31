@@ -38,7 +38,7 @@ change; a fix that adds a task adds its RED subtask and Skills, Files, and Depen
 
 ## Code mode
 
-`Skill(test-driven-development)` first. For each fix, add or adjust the test that would have
+`Skill(engineering-principles)` and `Skill(test-driven-development)` first. For each fix, add or adjust the test that would have
 caught the finding before changing the code. Run the full suite before committing. One commit per
 round, `fix:` prefixed, one `-m` line per finding id applied. If the suite is red after your
 changes and you cannot make it green within the findings' scope, revert to the last green state

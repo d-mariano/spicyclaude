@@ -29,6 +29,8 @@ ls -la pyproject.toml poetry.lock uv.lock Pipfile* requirements.txt .venv/ 2>/de
 
 **Never** switch package managers. **Never** install globally.
 
+One class per file. A test module may hold several test classes.
+
 When using `uv`, avoid `uv pip install` and use commands like `uv add` and `uv sync` instead.
 
 ---

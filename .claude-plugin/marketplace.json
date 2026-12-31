@@ -9,7 +9,7 @@
     {
       "name": "spicy-skills",
       "source": "./spicy-skills",
-      "description": "Craft skills shared by the other plugins: test-driven-development, python-development, terraform-development."
+      "description": "Craft skills shared by the other plugins: engineering-principles, test-driven-development, python-development, terraform-development."
     },
     {
       "name": "spicy-review",
