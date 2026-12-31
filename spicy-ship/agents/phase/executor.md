@@ -21,8 +21,9 @@ and `answers.json` when resumed. The plan's `## Tasks` checklist is the protocol
 
 ## Skill loading protocol
 
-Before any other work, `Skill(test-driven-development)`. It self-gates where it does not apply, so
-loading it once costs nothing.
+Before any other work, `Skill(spicy-skills:engineering-principles)` and `Skill(test-driven-development)`. If either
+call fails, stop and return `FAILED` naming the skill. The second self-gates where it does not apply,
+so loading it once costs nothing.
 
 Per parent task, before its first subtask, read its `**Skills:**` field and `Skill(<name>)` each
 one other than `test-driven-development`. If the field is missing, stop and return `FAILED` with
