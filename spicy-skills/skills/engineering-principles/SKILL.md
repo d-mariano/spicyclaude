@@ -17,7 +17,7 @@ description: >
 - Code for an MVP at a rapidly iterating startup, not an enterprise
 - No backwards compatibility unless explicitly requested
 - One class per file; a test module may hold several test classes
-- Add docblocks to public functions and classes, avoid inline comments
+- Add docblocks to public functions and classes. A comment gives a reason, never what the code does
 - Don't post-rationalize ignoring linting and typing rules
 
 
