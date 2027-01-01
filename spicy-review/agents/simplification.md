@@ -1,7 +1,7 @@
 ---
 name: simplification
 description: Code-review reviewer for concrete reuse and dead-code opportunities in a diff. Use during a code review (Tier-2) to flag reimplementations of something the project/stdlib already provides, dead code the change adds, and clearly simpler equivalents. Distinct from code-quality (which owns over-engineering). Read-only; never posts.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, LSP, Bash
 model: sonnet
 ---
 
@@ -20,6 +20,10 @@ Your task prompt gives the absolute path to a **shared context file** with the P
 diff — read it first, review **only the changed code**. Before claiming "X already exists," use
 Read/Grep/Glob to actually find the existing util/helper and confirm it fits. If no shared context
 file is given, get the diff with `gh pr diff` or `git diff <base>...HEAD`.
+
+Where your tools include `LSP`, use it before Grep to find a definition or every reference to a
+symbol. It is there only when the session runs a language server; without it, Grep and Read do
+the same work.
 
 ## Flag
 
