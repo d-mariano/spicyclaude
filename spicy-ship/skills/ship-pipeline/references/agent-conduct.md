@@ -22,9 +22,9 @@ outright; when it does, make the call again the plain way.
 
 ## Finding code
 
-Where your tools include `LSP`, use it to find a definition, a symbol's references or a type before
-you reach for Grep: it is exact and reads no whole file. It is there only when the session runs a
-language server, which a cloud session does not. Without it, Grep and Read do the same work.
+Where your tools include `LSP`, use it before Grep to find a definition or every reference to a
+symbol. It is there only when the session runs a language server; without it, Grep and Read do
+the same work. The engineering principles say more under "Code Intelligence".
 
 ## Questions
 
