@@ -12,7 +12,7 @@ description: >
 ## Principles
 
 - Delete what a change makes unneeded, in the same change, and name it in the pull request — complexity compounds into disasters
-- Follow KISS
+- Follow SOLID and KISS. Give each module one job. Extend a pattern that is already there before adding a second way to do the same thing. An abstraction is earned by a second real caller or by a seam a test needs; without one, do not write it
 - Fail fast and loud, not silently
 - Code for an MVP at a rapidly iterating startup, not an enterprise
 - No backwards compatibility unless explicitly requested
