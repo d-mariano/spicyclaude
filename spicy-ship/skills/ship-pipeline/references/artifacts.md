@@ -6,7 +6,7 @@ three-digit number under `/context/` and among the saved and pushed stories; `sl
 | File | Written by | Purpose |
 |---|---|---|
 | `story.md` | orchestrator | the story text and acceptance criteria as given |
-| `ship-state.json` | orchestrator | phase, round, status, gates, base_sha, test_commands; the resume point |
+| `ship-state.json` | orchestrator; `advisory_round` by `review_gate.py` | phase, round, status, gates, base_sha, test_commands, advisory_round; the resume point |
 | `ship-config.json` | orchestrator | the config resolved once at the start; every agent and gate reads this, never a fresh resolution |
 | `questions.json` | orchestrator | the phase and questions array from the last NEEDS_INPUT; replaced each time |
 | `envelopes.jsonl` | orchestrator | every phase agent's return envelope with phase and round; the record of what each agent reported |

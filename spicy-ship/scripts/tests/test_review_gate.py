@@ -49,11 +49,11 @@ def all_rejected(prior):
     return rejected(*[f["id"] for f in prior["findings"]])
 
 
-def run_main(argv):
-    """Run review_gate.main and return (exit code, stdout, stderr)."""
+def run_main(argv, phase="plan"):
+    """Run review_gate.main for a phase and return (exit code, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = review_gate.main(argv)
+        code = review_gate.main([*argv, "--phase", phase])
     return code, out.getvalue(), err.getvalue()
 
 
@@ -143,10 +143,120 @@ class AdvisoryTest(unittest.TestCase):
             "blocking": ["F1"],
             "fixable": ["F1", "F2"],
             "advisory": ["F2"],
+            "advisory_note": None,
             "below_floor": ["F3"],
             "dropped_low_confidence": ["F4"],
             "critical": False,
         })
+
+
+class AdvisoryPassTest(unittest.TestCase):
+    """The one fixer run a story's code gate gives the advisory findings of a passing round."""
+
+    def decide_code(self, *args, **kwargs):
+        return decide(*args, phase="code", **kwargs)
+
+    def follow_up(self, *findings):
+        """Round 2 after F1, a Medium, went to the fixer in round 1."""
+        prior = report(1, [finding("F1", "Medium")])
+        return report(2, list(findings), prior=[{"id": "F1", "status": "resolved"}]), prior, fixed("F1")
+
+    def test_pass_with_advisory_and_a_round_left_hands_them_to_the_fixer(self):
+        result = self.decide_code(report(1, [finding("F1", "Medium"), finding("F2", "Low")]))
+        self.assertEqual((result["outcome"], result["fixable"], result["advisory_note"]), ("FIX_ADVISORY", ["F1"], None))
+
+    def test_pass_with_advisory_on_the_last_round_says_no_round_is_left(self):
+        result = self.decide_code(report(1, [finding("F1", "Medium")]), max_rounds=1)
+        self.assertEqual((result["outcome"], result["advisory"]), ("PASS", ["F1"]))
+        self.assertIn("no round left", result["advisory_note"])
+
+    def test_second_pass_with_advisory_stops_and_says_the_pass_was_used(self):
+        result = self.decide_code(*self.follow_up(finding("F2", "Medium", title="Naming")), advisory_round=1)
+        self.assertEqual((result["outcome"], result["advisory"]), ("PASS", ["F2"]))
+        self.assertIn("used in round 1", result["advisory_note"])
+
+    def test_high_in_the_follow_up_round_goes_on_as_usual(self):
+        result = self.decide_code(*self.follow_up(finding("F2", "High", title="Race")), advisory_round=1)
+        self.assertEqual((result["outcome"], result["fixable"]), ("CONTINUE", ["F2"]))
+
+    def test_high_in_the_follow_up_round_exhausts_the_budget_as_usual(self):
+        result = self.decide_code(*self.follow_up(finding("F2", "High", title="Race")), advisory_round=1, max_rounds=2)
+        self.assertEqual(result["outcome"], "EXHAUSTED")
+
+    def test_a_pass_after_a_fixed_high_still_gets_the_advisory_pass(self):
+        prior = report(1, [finding("F1", "High")])
+        current = report(2, [finding("F2", "Medium", title="Naming")], prior=[{"id": "F1", "status": "resolved"}])
+        self.assertEqual(self.decide_code(current, prior, fixed("F1"))["outcome"], "FIX_ADVISORY")
+
+    def test_pass_without_advisory_is_a_plain_pass(self):
+        result = self.decide_code(report(1, [finding("F1", "Low")]))
+        self.assertEqual((result["outcome"], result["advisory_note"]), ("PASS", None))
+
+    def test_the_plan_gate_never_asks_for_it(self):
+        result = decide(report(1, [finding("F1", "Medium")]), phase="plan")
+        self.assertEqual((result["outcome"], result["advisory"], result["advisory_note"]), ("PASS", ["F1"], None))
+
+
+class AdvisoryStateTest(unittest.TestCase):
+    """The gate records the advisory pass in ship-state.json, so a resumed story cannot run it twice."""
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.write("ship-state.json", {"slug": "012-auth", "phase": "code-review", "round": 1})
+        self.first = self.write("code-review-r1.json", report(1, [finding("F1", "Medium")]))
+
+    def write(self, name, payload):
+        (self.folder / name).write_text(json.dumps(payload))
+        return str(self.folder / name)
+
+    def state(self):
+        return json.loads((self.folder / "ship-state.json").read_text())
+
+    def gate(self, *argv, phase="code"):
+        code, out, err = run_main(argv, phase)
+        self.assertEqual((code, err), (0, ""))
+        return json.loads(out)
+
+    def second_round(self):
+        second = self.write("code-review-r2.json", report(2, [finding("F2", "Medium", title="Naming")], prior=[{"id": "F1", "status": "resolved"}]))
+        return second, "--prior", self.first, "--fixes", self.write("code-fixes-r1.json", fixed("F1"))
+
+    def test_the_round_is_recorded_and_the_rest_of_the_state_is_kept(self):
+        self.gate(self.first)
+        self.assertEqual(self.state(), {"slug": "012-auth", "phase": "code-review", "round": 1, "advisory_round": 1})
+
+    def test_a_story_resumed_before_its_fixer_finished_gets_the_same_pass_again(self):
+        self.assertEqual(self.gate(self.first), self.gate(self.first))
+        self.assertEqual(self.state()["advisory_round"], 1)
+
+    def test_a_story_resumed_after_its_fixer_does_not_run_the_pass_twice(self):
+        self.gate(self.first)
+        argv = self.second_round()
+        self.assertEqual([self.gate(*argv)["outcome"], self.gate(*argv)["outcome"]], ["PASS", "PASS"])
+        self.assertEqual(self.state()["advisory_round"], 1)
+
+    def test_the_plan_gate_leaves_the_state_alone(self):
+        before = self.state()
+        self.assertEqual(self.gate(self.first, phase="plan")["outcome"], "PASS")
+        self.assertEqual(self.state(), before)
+
+    def test_a_missing_or_broken_state_file_fails_loud(self):
+        for payload in (None, [], {"advisory_round": "1"}, {"advisory_round": True}, {"advisory_round": 2}):
+            with self.subTest(payload=payload):
+                if payload is None:
+                    (self.folder / "ship-state.json").unlink()
+                else:
+                    self.write("ship-state.json", payload)
+                code, out, err = run_main([self.first], "code")
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("ship-state.json", err)
+
+    def test_the_phase_is_required(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            review_gate.main([self.first])
+        self.assertIn("--phase", err.getvalue())
 
 
 class StallTest(unittest.TestCase):
@@ -460,7 +570,7 @@ class MainTest(unittest.TestCase):
     def test_script_entry_point_via_subprocess(self):
         with TemporaryDirectory() as tmp:
             r1 = self.write(tmp, "r1.json", report(1, []))
-            done = subprocess.run([sys.executable, "-I", review_gate.__file__, r1], capture_output=True, text=True)
+            done = subprocess.run([sys.executable, "-I", review_gate.__file__, r1, "--phase", "plan"], capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertEqual(json.loads(done.stdout)["outcome"], "PASS")
 

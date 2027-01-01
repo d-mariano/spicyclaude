@@ -2,8 +2,12 @@
 """Decide the next step of a review loop from a round's findings file.
 
 Validates the findings contract, drops findings under the shared confidence
-gate of 80, then returns PASS, CONTINUE, EXHAUSTED or STALLED. Schema
-violations exit 2 so a SubagentStop hook can reuse this script unchanged.
+gate of 80, then returns PASS, FIX_ADVISORY, CONTINUE, EXHAUSTED or STALLED.
+Violations exit 2 so a SubagentStop hook can reuse this script unchanged.
+
+With `--phase code` it also reads `advisory_round` from the ship-state.json beside
+the findings file, and writes it there when it returns FIX_ADVISORY, which a story
+gets once. The same round asked again gets the same answer.
 """
 
 import argparse
@@ -17,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from severities import SEVERITIES, at_least  # noqa: E402
 
 CONFIDENCE_GATE = 80
+PHASES = ("plan", "code")
+STATE_FILE = "ship-state.json"
 PRIOR_STATUSES = ("resolved", "unresolved", "regressed")
 RESOLUTIONS = ("fixed", "rejected")
 REPORT_KEYS = ("reviewer", "target", "round", "prior_findings", "findings")
@@ -33,7 +39,10 @@ class GateError(Exception):
     """Raised when a findings file violates the contract. Never swallowed."""
 
 
-def decide(current, prior=None, fixes=None, *, max_rounds=3, min_severity="High", fix_floor="Medium"):
+def decide(
+    current, prior=None, fixes=None, *,
+    max_rounds=3, min_severity="High", fix_floor="Medium", phase="plan", advisory_round=None,
+):
     """Apply the review-loop algorithm to one round and return the decision as a dict.
 
     After round 1, prior is the previous round's findings and fixes is the fixer's
@@ -42,6 +51,11 @@ def decide(current, prior=None, fixes=None, *, max_rounds=3, min_severity="High"
 
     The decision's advisory list is the fixable ids that are not blocking, in fixable order.
     below_floor lists the confident findings nobody is asked to fix.
+
+    In the code phase a passing round with advisory findings returns FIX_ADVISORY, so the fixer
+    gets them and the next round checks the fixes. That happens in one round of a story:
+    advisory_round is the round that had it, None before. When the findings stay unfixed instead,
+    advisory_note is the reason for the pull request.
     """
     _validate_report(current, "current")
     if current["round"] > 1 and (prior is None or fixes is None):
@@ -56,6 +70,8 @@ def decide(current, prior=None, fixes=None, *, max_rounds=3, min_severity="High"
         _validate_fixes(fixes, prior, fix_floor)
     if current["round"] > max_rounds:
         raise GateError(f"round {current['round']} exceeds max_rounds {max_rounds}")
+    if advisory_round is not None and advisory_round > current["round"]:
+        raise GateError(f"{STATE_FILE}: advisory_round is {advisory_round} but current round is {current['round']}")
 
     confident = [f for f in current["findings"] if f["confidence"] >= CONFIDENCE_GATE]
     dropped = [f["id"] for f in current["findings"] if f["confidence"] < CONFIDENCE_GATE]
@@ -71,12 +87,20 @@ def decide(current, prior=None, fixes=None, *, max_rounds=3, min_severity="High"
         "blocking": blocking_ids,
         "fixable": fixable,
         "advisory": [i for i in fixable if i not in blocking_ids],
+        "advisory_note": None,
         "below_floor": [f["id"] for f in confident if f["id"] not in fixable],
         "dropped_low_confidence": dropped,
         "critical": any(f["severity"] == "Critical" for f in blocking),
     }
     if not blocking:
         result["outcome"] = "PASS"
+        if phase == "code" and result["advisory"]:
+            if advisory_round not in (None, current["round"]):
+                result["advisory_note"] = f"not fixed: the story's one advisory pass was used in round {advisory_round}"
+            elif current["round"] >= max_rounds:
+                result["advisory_note"] = f"not fixed: the gate passed on round {max_rounds} of {max_rounds}, so no round left to check a fix"
+            else:
+                result["outcome"] = "FIX_ADVISORY"
     elif current["round"] >= max_rounds:
         result["outcome"] = "EXHAUSTED"
     elif prior is not None and _stalled(blocking, _blocking(prior, min_severity), fixes):
@@ -219,10 +243,22 @@ def _load(path):
         raise GateError(f"{path}: {exc}") from exc
 
 
+def _load_state(path):
+    """Return the story's state, checked for the one key the gate reads."""
+    state = _load(path)
+    if not isinstance(state, dict):
+        raise GateError(f"{path}: must be a JSON object")
+    used = state.get("advisory_round")
+    if used is not None and (type(used) is not int or used < 1):
+        raise GateError(f"{path}: advisory_round must be null or a round number, not {used!r}")
+    return state
+
+
 def main(argv=None):
     """CLI entry point: print the decision as JSON; exit 2 on a contract violation."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("current", help="this round's findings JSON")
+    parser.add_argument("--phase", choices=PHASES, required=True, help="which gate this is; code also uses ship-state.json")
     parser.add_argument("--prior", help="previous round's findings JSON; required after round 1")
     parser.add_argument("--fixes", help="previous round's fixes JSON from the fixer; required after round 1")
     parser.add_argument("--max-rounds", type=int, default=3)
@@ -230,6 +266,8 @@ def main(argv=None):
     parser.add_argument("--fix-floor", choices=SEVERITIES, default="Medium")
     args = parser.parse_args(argv)
     try:
+        state_path = Path(args.current).with_name(STATE_FILE)
+        state = _load_state(state_path) if args.phase == "code" else {}
         result = decide(
             _load(args.current),
             _load(args.prior) if args.prior else None,
@@ -237,10 +275,14 @@ def main(argv=None):
             max_rounds=args.max_rounds,
             min_severity=args.min_severity,
             fix_floor=args.fix_floor,
+            phase=args.phase,
+            advisory_round=state.get("advisory_round"),
         )
     except GateError as exc:
         print(f"review_gate: {exc}", file=sys.stderr)
         return 2
+    if result["outcome"] == "FIX_ADVISORY":
+        state_path.write_text(json.dumps({**state, "advisory_round": result["round"]}, indent=2) + "\n")
     print(json.dumps(result))
     return 0
 

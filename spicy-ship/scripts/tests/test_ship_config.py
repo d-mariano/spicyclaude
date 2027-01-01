@@ -522,7 +522,7 @@ class GateFlagsFromTest(unittest.TestCase):
             findings = Path(tmp) / "r1.json"
             findings.write_text(json.dumps({"reviewer": "r", "target": "t", "round": 1, "prior_findings": [], "findings": []}))
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(review_gate.main([str(findings), *flags]), 0)
+                self.assertEqual(review_gate.main([str(findings), "--phase", "plan", *flags]), 0)
 
 
 if __name__ == "__main__":
