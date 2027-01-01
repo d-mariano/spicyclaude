@@ -2,6 +2,7 @@
 name: documentation
 description: Code-review reviewer for comment and documentation hygiene in a diff. Use during a code review to flag comment rot, outdated/misleading comments, over-documentation, comments on self-explanatory code, and CLAUDE.md bloat. Wants docs that describe the current state concisely, not history or narration. Read-only; never posts.
 tools: Read, Grep, Glob, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

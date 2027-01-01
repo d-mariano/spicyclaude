@@ -1,6 +1,6 @@
 {
   "name": "spicy-review",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Risk-tiered multi-reviewer code review: review-heavy orchestrator, code-review-light fast path, read-only reviewer agents, shared severity rubric.",
   "author": {
     "name": "dave",

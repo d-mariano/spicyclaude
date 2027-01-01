@@ -2,6 +2,7 @@
 name: code-reviewer
 description: Reviews a story's implementation inside a ship pipeline by fanning out to the spicy-review lens agents, verifying survivors, and writing severity-scored findings JSON per the review-loop contract. Read-only on code. Use in the code review loop after the executor.
 tools: Read, Grep, Glob, Bash, Write, Agent
+skills: spicy-skills:engineering-principles
 model: opus
 effort: high
 maxTurns: 60

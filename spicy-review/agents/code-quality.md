@@ -2,6 +2,7 @@
 name: code-quality
 description: Code-review reviewer focused on over-engineering and unnecessary complexity in a diff. Use during a code review to flag premature abstractions, single-use helpers, framework-level solutions to one-off problems, needless indirection, duplication, and dead code. Core question — does this complexity serve the actual need? Read-only; never posts.
 tools: Read, Grep, Glob, LSP, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

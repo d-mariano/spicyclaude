@@ -2,6 +2,7 @@
 name: simplification
 description: Code-review reviewer for concrete reuse and dead-code opportunities in a diff. Use during a code review (Tier-2) to flag reimplementations of something the project/stdlib already provides, dead code the change adds, and clearly simpler equivalents. Distinct from code-quality (which owns over-engineering). Read-only; never posts.
 tools: Read, Grep, Glob, LSP, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

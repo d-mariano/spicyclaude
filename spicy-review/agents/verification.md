@@ -2,6 +2,7 @@
 name: verification
 description: Cross-check reviewer that re-validates candidate code-review findings before they are surfaced or posted. Use after the other reviewers to independently confirm each finding against the actual code, dropping false positives and pre-existing issues and fixing mis-scored severity/confidence. Precision over recall. Read-only; never posts.
 tools: Read, Grep, Glob, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

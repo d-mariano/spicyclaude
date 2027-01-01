@@ -2,6 +2,7 @@
 name: plan-reviewer
 description: Independently reviews plan-[nnn].md against the story's acceptance criteria and the real codebase, then writes severity-scored findings JSON per the review-loop contract. Read-only on code. Use inside a ship pipeline's plan review loop.
 tools: Read, Grep, Glob, LSP, Bash, Write
+skills: spicy-skills:engineering-principles
 model: opus
 effort: high
 maxTurns: 60
