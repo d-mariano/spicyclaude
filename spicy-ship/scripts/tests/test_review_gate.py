@@ -188,6 +188,11 @@ class AdvisoryPassTest(unittest.TestCase):
         current = report(2, [finding("F2", "Medium", title="Naming")], prior=[{"id": "F1", "status": "resolved"}])
         self.assertEqual(self.decide_code(current, prior, fixed("F1"))["outcome"], "FIX_ADVISORY")
 
+    def test_running_out_of_rounds_beside_a_high_gives_the_reason_too(self):
+        result = self.decide_code(report(1, [finding("F1", "High"), finding("F2", "Medium")]), max_rounds=1)
+        self.assertEqual((result["outcome"], result["advisory"]), ("EXHAUSTED", ["F2"]))
+        self.assertIn("no round left", result["advisory_note"])
+
     def test_pass_without_advisory_is_a_plain_pass(self):
         result = self.decide_code(report(1, [finding("F1", "Low")]))
         self.assertEqual((result["outcome"], result["advisory_note"]), ("PASS", None))
@@ -204,12 +209,25 @@ class AdvisoryStateTest(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+        self.git("init", "-q")
+        self.head = self.commit("reviewed")
         self.write("ship-state.json", {"slug": "012-auth", "phase": "code-review", "round": 1})
         self.first = self.write("code-review-r1.json", report(1, [finding("F1", "Medium")]))
 
     def write(self, name, payload):
         (self.folder / name).write_text(json.dumps(payload))
         return str(self.folder / name)
+
+    def git(self, *args):
+        done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+                              cwd=self.folder, capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+
+    def commit(self, text):
+        (self.folder / "code.txt").write_text(text)
+        self.git("add", "code.txt")
+        self.git("commit", "-q", "-m", text)
+        return self.git("rev-parse", "HEAD")
 
     def state(self):
         return json.loads((self.folder / "ship-state.json").read_text())
@@ -225,11 +243,48 @@ class AdvisoryStateTest(unittest.TestCase):
 
     def test_the_round_is_recorded_and_the_rest_of_the_state_is_kept(self):
         self.gate(self.first)
-        self.assertEqual(self.state(), {"slug": "012-auth", "phase": "code-review", "round": 1, "advisory_round": 1})
+        self.assertEqual(self.state(), {"slug": "012-auth", "phase": "code-review", "round": 1, "advisory_round": 1, "advisory_head": self.head})
 
     def test_a_story_resumed_before_its_fixer_finished_gets_the_same_pass_again(self):
         self.assertEqual(self.gate(self.first), self.gate(self.first))
         self.assertEqual(self.state()["advisory_round"], 1)
+
+    def test_the_reviewed_commit_stays_recorded_when_the_fixer_was_cut_off_after_a_commit(self):
+        self.gate(self.first)
+        self.commit("half a fix")
+        self.assertEqual(self.gate(self.first)["outcome"], "FIX_ADVISORY")
+        self.assertEqual(self.state()["advisory_head"], self.head)
+
+    def test_a_blocking_round_does_not_use_the_pass(self):
+        high = self.write("code-review-r1.json", report(1, [finding("F1", "High")]))
+        self.assertEqual(self.gate(high)["outcome"], "CONTINUE")
+        self.assertNotIn("advisory_round", self.state())
+        self.assertEqual(self.gate(*self.second_round())["outcome"], "FIX_ADVISORY")
+        self.assertEqual(self.state()["advisory_round"], 2)
+
+    def test_a_failed_fixer_lets_the_reviewed_code_pass_and_says_why(self):
+        self.gate(self.first)
+        result = self.gate(self.first, "--fixer-failed")
+        self.assertEqual((result["outcome"], result["advisory"]), ("PASS", ["F1"]))
+        self.assertIn("fixer of the advisory pass failed", result["advisory_note"])
+        self.assertEqual(self.gate(self.first), result)
+
+    def test_a_failed_fixer_that_left_something_unreviewed_does_not_pass(self):
+        self.gate(self.first)
+        (self.folder / "code.txt").write_text("half a fix")
+        self.assertIn("uncommitted", run_main([self.first, "--fixer-failed"], "code")[2])
+        self.commit("half a fix")
+        code, out, err = run_main([self.first, "--fixer-failed"], "code")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn(f"not at the reviewed {self.head}", err)
+        self.assertNotIn("advisory_failed", self.state())
+
+    def test_fixer_failed_is_refused_outside_the_advisory_pass(self):
+        high = self.write("code-review-r1.json", report(1, [finding("F1", "High")]))
+        for phase in ("plan", "code"):
+            code, _, err = run_main([high, "--fixer-failed"], phase)
+            self.assertEqual(code, 2)
+            self.assertIn("did not have the advisory pass", err)
 
     def test_a_story_resumed_after_its_fixer_does_not_run_the_pass_twice(self):
         self.gate(self.first)

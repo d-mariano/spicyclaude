@@ -6,8 +6,9 @@ user-invocable: false
 
 # Review loop
 
-One reviewer and one fixer alternate until nothing at or above the severity floor remains, the
-round budget runs out, or the two stop making progress. The loop decision is never made by a
+One reviewer and one fixer alternate until nothing at or above `min_severity` remains, the round
+budget runs out, or the two stop making progress. On code, the lesser findings then get one pass of
+their own, `FIX_ADVISORY`. The loop decision is never made by a
 model: `review_gate.py` computes it from the findings file.
 
 ## Configuration
@@ -93,7 +94,9 @@ for round in 1..max_rounds:
 `FIX_ADVISORY` comes from the code gate only: nothing blocks, the `advisory` list is not empty, and a
 round is left to check the fixes. A story gets it in one round. The gate writes that round as
 `advisory_round` in `ship-state.json`, beside the findings file, and reads it back, so the same
-round asked again after an interruption gets the same answer and a later round does not. After
+round asked again after an interruption gets the same answer and a later round does not. If that
+fixer fails, the gate run again with `--fixer-failed` returns `PASS`, as long as the branch is still
+at the commit that was reviewed: an optional fix never holds back code that passed. After
 it the loop goes on as usual: a blocking finding in the next round is `CONTINUE` while the
 budget lasts.
 
@@ -111,7 +114,7 @@ change them.
 |---|---|
 | `FIX_ADVISORY` | not an end: run the fixer, then the next round |
 | `PASS` on the plan | proceed; the orchestrator hands the decision's `advisory` findings, the fixable ones that do not block, to the fixer once without a re-review, as `ship-pipeline` says |
-| `PASS` on the code | proceed; `advisory` findings left here stay unfixed, and `advisory_note` is the reason: the story's one advisory pass was used, or no round was left to check a fix |
+| `PASS` on the code | proceed; `advisory` findings left here stay unfixed, and `advisory_note` is the reason: the one advisory pass was used, its fixer failed, or no round was left to check a fix |
 | `EXHAUSTED`, no `Critical` | proceed; the blocking findings stay unresolved, unless the orchestrator hands them to the fixer once without a re-review, as `ship-pipeline` does for a plan |
 | `EXHAUSTED`, `critical: true` | mark the story blocked; never open the PR |
 | `STALLED` | mark the story blocked |

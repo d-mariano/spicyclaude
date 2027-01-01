@@ -39,7 +39,7 @@ A story is proved by its test commands. One that names its own keeps it. Otherwi
 - [ship-it](skills/ship-it/SKILL.md): the user-invoked orchestrator for one story.
 - [ship-fleet](skills/ship-fleet/SKILL.md): the user-invoked orchestrator for a manifest of stories.
 - [ship-pipeline](skills/ship-pipeline/SKILL.md): the per-story procedure ship-it and each story-runner follow, with the [artifact layout](skills/ship-pipeline/references/artifacts.md). Model-invoked only.
-- [review-loop](skills/review-loop/SKILL.md): the reviewer and fixer loop, its findings contract, and the four outcomes. Model-invoked only.
+- [review-loop](skills/review-loop/SKILL.md): the reviewer and fixer loop, its findings contract, and its outcomes. Model-invoked only.
 - [question-policy](skills/question-policy/SKILL.md): how agents that cannot ask the user still surface decisions, and when the main session asks. Model-invoked only.
 
 ## Agents
