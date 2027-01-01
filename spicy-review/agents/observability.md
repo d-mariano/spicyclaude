@@ -2,6 +2,7 @@
 name: observability
 description: Code-review reviewer for logging/metrics/tracing signal on a diff. Use during a code review (Tier-2) to flag silently-swallowed errors, missing signal on important new failure paths, and the inverse — noisy or excessive logging the change introduces. Read-only; never posts.
 tools: Read, Grep, Glob, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

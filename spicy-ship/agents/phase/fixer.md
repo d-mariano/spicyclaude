@@ -1,7 +1,7 @@
 ---
 name: fixer
 description: Applies a review round's findings by id inside a ship pipeline, in plan mode (edits the plan) or code mode (edits code, runs tests, commits). Records each id as fixed or rejected with a reason. Never widens scope.
-tools: Read, Edit, Write, Bash, Grep, Glob, Skill
+tools: Read, Edit, Write, Bash, Grep, Glob, LSP, Skill
 model: sonnet
 maxTurns: 120
 ---

@@ -2,6 +2,7 @@
 name: deps
 description: Code-review reviewer for dependency hygiene when a diff adds or changes dependencies. Use during a code review (Tier-2) to flag heavyweight deps for trivial needs, unmaintained/risky packages, license issues, duplicates of existing capability, and loose version pinning. Read-only; never posts.
 tools: Read, Grep, Glob, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

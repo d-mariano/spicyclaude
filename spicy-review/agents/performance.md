@@ -2,6 +2,7 @@
 name: performance
 description: Code-review reviewer for concrete performance regressions in a diff. Use during a code review (Tier-2) to flag N+1 queries, accidental O(n^2), unbounded memory growth, and blocking work on a hot path that the change introduces. Measurable-impact only, never speculative micro-optimization. Read-only; never posts.
 tools: Read, Grep, Glob, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

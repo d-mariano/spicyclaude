@@ -2,6 +2,7 @@
 name: tests
 description: Code-review reviewer for test adequacy on a diff. Use during a code review (Tier-2) to flag changed behavior with no test covering it, tests that assert nothing or can't fail, and brittle patterns the change introduces. Read-only; never posts.
 tools: Read, Grep, Glob, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

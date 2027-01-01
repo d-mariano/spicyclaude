@@ -1,7 +1,7 @@
 ---
 name: planner
 description: Produces plan-[nnn].md for one story inside a ship pipeline from the story and research. Runs a code-grounded pre-flight survey, traces every acceptance criterion, writes full signatures and RED/GREEN/REFACTOR tasks with Skills, Files and Depends-on metadata, and walks the footgun checklist. Never writes code.
-tools: Read, Edit, Grep, Glob, Bash, Write, Skill, WebFetch
+tools: Read, Edit, Grep, Glob, LSP, Bash, Write, Skill, WebFetch
 model: opus
 effort: high
 maxTurns: 80

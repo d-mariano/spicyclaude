@@ -2,6 +2,7 @@
 name: security
 description: Code-review reviewer for concretely exploitable security flaws in a diff. Use during a code review to check changed code for injection, authz/authn bypass, hardcoded secrets, insecure crypto, sensitive data in logs/errors, and missing validation at trust boundaries. Exploitable-or-concretely-dangerous only. Read-only; never posts.
 tools: Read, Grep, Glob, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

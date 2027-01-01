@@ -11,27 +11,26 @@ description: >
 
 ## Principles
 
-- Delete more than you add — complexity compounds into disasters
-- Follow SOLID and KISS
+- Prefer the change that leaves less code. Delete what a change makes unneeded, in the same change, and name it in the pull request — complexity compounds into disasters
+- Follow SOLID and KISS. Give each module one job. Extend a pattern that is already there before adding a second way to do the same thing. An abstraction is earned by a second real caller or by a seam a test needs; without one, do not write it
 - Fail fast and loud, not silently
 - Code for an MVP at a rapidly iterating startup, not an enterprise
 - No backwards compatibility unless explicitly requested
-- One class per file; a test module may hold several test classes
-- Add docblocks to public functions and classes, avoid inline comments
+- Add docblocks to public functions and classes. A comment gives a reason, never what the code does
 - Don't post-rationalize ignoring linting and typing rules
 
 
 ## Code Intelligence
 
-Prefer LSP (`workspaceSymbol`, `findReferences`, `goToDefinition`, `hover`) over Grep/Read for code navigation — faster, precise, no full-file reads. Use Grep for text/pattern searches (comments, strings, config) and when LSP isn't available.
+Where the session has a language server, prefer LSP (`workspaceSymbol`, `findReferences`, `goToDefinition`, `hover`) over Grep/Read for code navigation — faster, precise, no full-file reads. An agent has it when its tools include `LSP`; a cloud session runs no language server, so it is absent there. Use Grep for text/pattern searches (comments, strings, config) and when LSP isn't available.
 
-After writing or editing code, check LSP diagnostics and fix errors before proceeding.
+After writing or editing code, check LSP diagnostics where there are any, and fix errors before proceeding.
 
 ## Documentation
 
 - README is a map, not a manual — link to deeper docs, don't inline entire guides
 - Cut history: reversed decisions, removed features, and migration notes belong in `git log`, not docs
-- Document what exists now, not what used to exist or what's planned
+- Document what exists now, not what used to exist. A plan lives in a file that is plainly a plan, never mixed into a doc of what exists
 - Same rule applies to comments — no "we used to do X" or "previously Y was needed"
 - Don't restate what readable code already says — document the non-obvious: invariants, gotchas, intentional constraints
 
