@@ -264,27 +264,54 @@ class AdvisoryStateTest(unittest.TestCase):
 
     def test_a_failed_fixer_lets_the_reviewed_code_pass_and_says_why(self):
         self.gate(self.first)
-        result = self.gate(self.first, "--fixer-failed")
+        result = self.gate(self.first, "--after-fixer", "failed")
         self.assertEqual((result["outcome"], result["advisory"]), ("PASS", ["F1"]))
         self.assertIn("fixer of the advisory pass failed", result["advisory_note"])
         self.assertEqual(self.gate(self.first), result)
 
+    def test_a_failed_fixer_that_reverted_its_commit_left_the_reviewed_code(self):
+        self.gate(self.first)
+        self.commit("half a fix")
+        self.commit("reviewed")
+        self.assertEqual(self.gate(self.first, "--after-fixer", "failed")["outcome"], "PASS")
+
     def test_a_failed_fixer_that_left_something_unreviewed_does_not_pass(self):
         self.gate(self.first)
-        (self.folder / "code.txt").write_text("half a fix")
-        self.assertIn("uncommitted", run_main([self.first, "--fixer-failed"], "code")[2])
-        self.commit("half a fix")
-        code, out, err = run_main([self.first, "--fixer-failed"], "code")
-        self.assertEqual((code, out), (2, ""))
-        self.assertIn(f"not at the reviewed {self.head}", err)
-        self.assertNotIn("advisory_failed", self.state())
+        for leave in (lambda: (self.folder / "code.txt").write_text("half a fix"), lambda: self.commit("half a fix")):
+            leave()
+            code, out, err = run_main([self.first, "--after-fixer", "failed"], "code")
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn(f"nobody reviewed since {self.head}", err)
+        self.assertNotIn("advisory_result", self.state())
 
-    def test_fixer_failed_is_refused_outside_the_advisory_pass(self):
+    def test_a_fixer_that_changed_nothing_ends_the_loop_without_a_second_review(self):
+        self.gate(self.first)
+        result = self.gate(self.first, "--after-fixer", "done")
+        self.assertEqual(result["outcome"], "PASS")
+        self.assertIn("changed nothing", result["advisory_note"])
+        self.assertEqual(self.gate(self.first), result)
+
+    def test_a_fixer_that_changed_the_code_gets_its_fixes_reviewed(self):
+        self.gate(self.first)
+        self.commit("a fix")
+        self.assertEqual(self.gate(self.first, "--after-fixer", "done")["outcome"], "REVIEW_FIXES")
+        self.assertNotIn("advisory_result", self.state())
+        self.assertEqual(self.gate(*self.second_round())["outcome"], "PASS")
+
+    def test_after_fixer_is_refused_outside_the_advisory_pass(self):
         high = self.write("code-review-r1.json", report(1, [finding("F1", "High")]))
         for phase in ("plan", "code"):
-            code, _, err = run_main([high, "--fixer-failed"], phase)
+            code, _, err = run_main([high, "--after-fixer", "done"], phase)
             self.assertEqual(code, 2)
             self.assertIn("did not have the advisory pass", err)
+
+    def test_a_lost_or_unknown_reviewed_commit_fails_loud_naming_the_state_file(self):
+        self.gate(self.first)
+        for head in (None, "--output=x", "0" * 40):
+            self.write("ship-state.json", {**self.state(), "advisory_head": head})
+            code, _, err = run_main([self.first, "--after-fixer", "done"], "code")
+            self.assertEqual(code, 2)
+            self.assertIn("ship-state.json", err)
 
     def test_a_story_resumed_after_its_fixer_does_not_run_the_pass_twice(self):
         self.gate(self.first)
@@ -298,7 +325,7 @@ class AdvisoryStateTest(unittest.TestCase):
         self.assertEqual(self.state(), before)
 
     def test_a_missing_or_broken_state_file_fails_loud(self):
-        for payload in (None, [], {"advisory_round": "1"}, {"advisory_round": True}, {"advisory_round": 2}):
+        for payload in (None, [], {"advisory_round": "1"}, {"advisory_round": True}, {"advisory_round": 2}, {"advisory_result": "fine"}):
             with self.subTest(payload=payload):
                 if payload is None:
                     (self.folder / "ship-state.json").unlink()
