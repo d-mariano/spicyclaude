@@ -66,16 +66,20 @@ Follow `review-loop` exactly. Per round `n`:
    ```
 
 3. On `CONTINUE` or `FIX_ADVISORY`, spawn the fixer with the findings file, the `fixable` ids, the mode, and in
-   `code` mode the plan, whose test commands the fixer runs. Then the next round. `FIX_ADVISORY` is the code gate's
-   one pass over its advisory findings: the gate has just written `advisory_round` and
-   `advisory_head` into `ship-state.json`, so read that file again before you next write it, and
-   never change or drop an `advisory_*` key. `gates.code` stays `null` until the loop ends. When
-   this pass's fixer has returned, run the same gate command once more with `--after-fixer=done`
-   added, or `--after-fixer=failed` if it returned `FAILED`. `REVIEW_FIXES` means the next round.
-   `PASS` ends the loop: the fixer left the code as it was reviewed. A non-zero exit after a failed
-   fixer means it left something nobody reviewed: set `status: blocked` with the gate's message.
-4. On anything else, record the outcome in `ship-state.json` and act on it per the review-loop
-   outcomes table.
+   `code` mode the plan, whose test commands the fixer runs. After a `CONTINUE` fixer comes the next round.
+   `FIX_ADVISORY` is the code gate's one pass over its advisory findings, and it has two more steps:
+   - Before you spawn the fixer, Read `ship-state.json`, into which the gate has just written
+     `advisory_round` and `advisory_head`, and Write it back with the round's state, so that it is
+     saved. `gates.code` stays `null`.
+   - When the fixer has returned, do not start a round. Run the same gate command once more with
+     `--after-fixer=done` added, or `--after-fixer=failed` if it returned `FAILED`. `REVIEW_FIXES`
+     means the next round. `PASS` ends the loop: the fixer left the code as it was reviewed. An exit
+     whose message says nobody reviewed the fixer's changes: set `status: blocked` with it.
+
+   The gate writes the `advisory_*` keys of `ship-state.json` itself. Read the file again after
+   every gate call of that round before you write it, and never change or drop one of them.
+4. On any outcome but `CONTINUE`, `FIX_ADVISORY` and `REVIEW_FIXES`, record it in `ship-state.json`
+   and act on it per the review-loop outcomes table.
 5. A plan gate gets one more fixer run before the executor starts when it ends `PASS` with a
    non-empty `advisory` list, in `plan` mode with those ids, or `EXHAUSTED` without a `Critical`,
    with the ids in the decision's `fixable` list: a plan fix is cheap, and the executor would
@@ -85,7 +89,7 @@ Follow `review-loop` exactly. Per round `n`:
 
 When the gate exits non-zero and its message names `ship-state.json`, the fault is in that file or
 in the checkout, not in an agent's work: put it right and run the gate again, or set
-`status: blocked` with the message. Any other non-zero exit, step 3's aside, is a contract
+`status: blocked` with the message. Any other non-zero exit, but for the one step 3 names, is a contract
 violation by the reviewer or the fixer. Spawn the same
 agent once more with the gate's message; do not patch the file yourself. If the second attempt
 fails the gate too, set `status: blocked` with the gate's message and stop.
@@ -146,6 +150,8 @@ every phase and every gate:
   "phase": "code-review",
   "round": 2,
   "advisory_round": null,
+  "advisory_head": null,
+  "advisory_result": null,
   "status": "running | needs_input | blocked | done",
   "gates": {"plan": "PASS", "code": null},
   "test_commands": ["python3 -m unittest discover -s tests"],
@@ -158,16 +164,19 @@ To resume, read it and continue from `phase` and `round`. Never redo a phase who
 and whose gate passed. With `status: needs_input`, every question in `questions.json` whose
 `<phase>:<id>` key is absent from `answers.json` is still open; ask those before anything else. Inside a review loop the files
 decide the next step: no findings file for `round` means spawn the reviewer; findings but no fixes
-file means run the gate again, which is idempotent, `FIX_ADVISORY` included, and act on it; both present means `--after-fixer=done` in the advisory round and otherwise the next
+file means run the gate again, which is idempotent, `FIX_ADVISORY` included, and act on it; both present means the next
 round, unless `gates.plan` is already `PASS` or `EXHAUSTED`: that gate never reviews again, and it only needs
-the fixer run of step 5 when its final round has findings for it and no fixes file. Earlier envelopes are in `envelopes.jsonl`; read it back for anything the final reply needs,
+the fixer run of step 5 when its final round has findings for it and no fixes file. In the round `advisory_round` names, a fixes file or the fixer's reply file means the gate with
+`--after-fixer`, `failed` when that reply's status is `FAILED` and `done` otherwise, which is
+idempotent too. Earlier envelopes are in `envelopes.jsonl`; read it back for anything the final reply needs,
 such as whether the code review fanned out or ran single-pass.
 
 ### Retrying a blocked story
 
 A retry starts from the state the story blocked in. Set `status: running` and clear
 `blocked_reason`. Replace `tests` in the story's `ship-config.json` with the fleet's, so a story
-whose planner found no test command picks up the one the user has now given. If it blocked at a review gate, `gates.<phase>` is `EXHAUSTED` or `STALLED` and
+whose planner found no test command picks up the one the user has now given. A story that blocked
+in step 3 of the review loop has `gates.code` still `null` and resumes as any interrupted story does. If it blocked at a review gate, `gates.<phase>` is `EXHAUSTED` or `STALLED` and
 the gate has to be reopened, in this order:
 
 1. Run that round's gate once more, for its `fixable` list.

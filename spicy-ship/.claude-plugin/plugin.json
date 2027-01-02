@@ -29,7 +29,7 @@
     "minSeverity": {
       "type": "string",
       "title": "Minimum severity that triggers another round",
-      "description": "Findings at or above this severity force another round. On code, lesser ones down to the fix floor get one fix and one re-review per story. Flag: --min-severity.",
+      "description": "Findings at or above this severity force another round. On code, lesser ones down to the fix floor get one fix pass per story, re-reviewed if it changes the code. Flag: --min-severity.",
       "default": "High",
       "options": [
         "Critical",

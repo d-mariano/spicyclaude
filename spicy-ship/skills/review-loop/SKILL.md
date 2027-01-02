@@ -22,7 +22,7 @@ only consumes its output.
 |---|---|---|
 | `max_rounds` | 1 for the plan, 3 for the code | Reviewer rounds before `EXHAUSTED` |
 | `min_severity` | `High` | Lowest severity that forces another round |
-| `fix_floor` | `Medium` | Lowest severity the fixer is handed. On code, findings from here up to `min_severity` cause one fixer run and one re-review on their own, once for each story; on a plan they never cause a re-review |
+| `fix_floor` | `Medium` | Lowest severity the fixer is handed. On code, findings from here up to `min_severity` get one fixer run of their own, once for each story while a round is left, and a re-review if it changed the code; on a plan they never cause a re-review |
 
 ## Severity and confidence
 
@@ -88,7 +88,8 @@ for round in 1..max_rounds:
     EXHAUSTED    -> stop; proceed or block per the outcomes table
     STALLED      -> stop; reviewer and fixer disagree
     CONTINUE     -> fixer applies decision.fixable by id, records fixed or rejected-with-reason
-    FIX_ADVISORY -> the same as CONTINUE; nothing blocks, so fixable is the advisory list
+    FIX_ADVISORY -> the fixer as for CONTINUE, then the gate again with --after-fixer, not a new round
+    REVIEW_FIXES -> the next round
 ```
 
 `FIX_ADVISORY` comes from the code gate only: nothing blocks, the `advisory` list is not empty, and a
@@ -97,7 +98,7 @@ round is left to check the fixes. A story gets it in one round. The gate writes 
 round asked again after an interruption gets the same answer and a later round does not.
 
 When that fixer has returned, the same gate call with `--after-fixer=done` or
-`--after-fixer=failed` compares the code with the commit that was reviewed. Code that is
+`--after-fixer=failed` compares the committed code with the commit that was reviewed. Code that is
 unchanged, because the fixer rejected every finding or failed and undid its work, is the code that
 passed: the answer is `PASS`, with no second review. `REVIEW_FIXES` means the code changed and
 the next round checks it, after which the loop goes on as usual: a blocking finding there is
