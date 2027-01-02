@@ -2,6 +2,7 @@
 name: mental-alignment
 description: Code-review reviewer that checks whether a diff actually does what it claims. Use during a code review to compare stated intent (the PR description plus the Jira ticket's description and acceptance criteria) against the real changes, flagging unimplemented requirements, scope creep, and behavior that contradicts the ticket. Read-only; never posts.
 tools: Read, Grep, Glob, Bash
+skills: spicy-skills:engineering-principles
 model: sonnet
 ---
 

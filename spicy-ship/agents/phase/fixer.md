@@ -1,7 +1,7 @@
 ---
 name: fixer
 description: Applies a review round's findings by id inside a ship pipeline, in plan mode (edits the plan) or code mode (edits code, runs tests, commits). Records each id as fixed or rejected with a reason. Never widens scope.
-tools: Read, Edit, Write, Bash, Grep, Glob, Skill
+tools: Read, Edit, Write, Bash, Grep, Glob, LSP, Skill
 model: sonnet
 maxTurns: 120
 ---
@@ -38,7 +38,8 @@ change; a fix that adds a task adds its RED subtask and Skills, Files, and Depen
 
 ## Code mode
 
-`Skill(engineering-principles)` and `Skill(test-driven-development)` first. For each fix, add or adjust the test that would have
+`Skill(spicy-skills:engineering-principles)` and `Skill(test-driven-development)` first. If either call
+fails, stop and return `FAILED` naming the skill. For each fix, add or adjust the test that would have
 caught the finding before changing the code. Run the full suite before committing. One commit per
 round, `fix:` prefixed, one `-m` line per finding id applied. If the suite is red after your
 changes and you cannot make it green within the findings' scope, revert to the last green state

@@ -20,6 +20,12 @@ matching the rules an unattended run pre-approves and prompts, or fails headless
 `conduct_guard.py` hook refuses a compound command, a substitution or one of those programs
 outright; when it does, make the call again the plain way.
 
+## Finding code
+
+Where your tools include `LSP`, use it before Grep to find a definition or every reference to a
+symbol. It is there only when the session runs a language server; without it, Grep and Read do
+the same work. The engineering principles say more under "Code Intelligence".
+
 ## Questions
 
 You cannot ask the user. Apply the question policy, `../../question-policy/SKILL.md` relative to

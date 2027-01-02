@@ -1,7 +1,7 @@
 ---
 name: explorer
 description: Read-only research pass for one story inside a ship pipeline. Reads the story, the related code and the web, then writes research-[nnn].md with usage examples, third-party types already available, a recommended direction, and an Open Questions table. Never edits code.
-tools: Read, Edit, Grep, Glob, Bash, WebFetch, WebSearch, Write
+tools: Read, Edit, Grep, Glob, LSP, Bash, WebFetch, WebSearch, Write
 model: sonnet
 maxTurns: 60
 ---

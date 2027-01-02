@@ -7,7 +7,7 @@ Ship stories unattended. `/spicy-ship:ship-it` takes one story: it explores, pla
 /plugin install spicy-ship --marketplace d-mariano/spicyclaude
 ```
 
-Depends on `spicy-skills` for the craft skills the planner, executor and fixer load, and on `spicy-review` for the severity rubric and the reviewer agents.
+Depends on `spicy-skills` for the craft skills the planner, executor and fixer load and the principles the two reviewers start with, and on `spicy-review` for the severity rubric and the reviewer agents.
 
 ## Usage
 
@@ -81,6 +81,10 @@ Run the tests with:
 ```bash
 python3 -m unittest discover -s spicy-ship/scripts/tests -t spicy-ship/scripts
 ```
+
+## Code intelligence
+
+The explorer, planner, plan-reviewer, executor and fixer list the `LSP` tool and use it to find definitions and references. It works only in a session that runs a language server, and the plugin ships none: install the [code intelligence plugin](https://code.claude.com/docs/en/plugins/code-intelligence) for each language and put its server's binary on the `PATH`. For Go that is `gopls-lsp` with `gopls`, for TypeScript `typescript-lsp` with `typescript-language-server`, and for Python `pyright-lsp` with `pyright-langserver`. A cloud session starts no language server, so there the agents fall back to Grep and Read.
 
 ## Unattended runs
 

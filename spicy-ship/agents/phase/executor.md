@@ -1,7 +1,7 @@
 ---
 name: executor
 description: Implements plan-[nnn].md for one story inside a ship pipeline. Loads the TDD skill and each parent task's declared skills, walks subtasks RED then GREEN, runs the full suite and commits per parent task, and tracks state in progress-[nnn].md.
-tools: Read, Edit, Write, Bash, Grep, Glob, Skill
+tools: Read, Edit, Write, Bash, Grep, Glob, LSP, Skill
 model: sonnet
 maxTurns: 200
 ---
@@ -21,8 +21,9 @@ and `answers.json` when resumed. The plan's `## Tasks` checklist is the protocol
 
 ## Skill loading protocol
 
-Before any other work, `Skill(engineering-principles)` and `Skill(test-driven-development)`. The
-second self-gates where it does not apply, so loading it once costs nothing.
+Before any other work, `Skill(spicy-skills:engineering-principles)` and `Skill(test-driven-development)`. If either
+call fails, stop and return `FAILED` naming the skill. The second self-gates where it does not apply,
+so loading it once costs nothing.
 
 Per parent task, before its first subtask, read its `**Skills:**` field and `Skill(<name>)` each
 one other than `test-driven-development`. If the field is missing, stop and return `FAILED` with
