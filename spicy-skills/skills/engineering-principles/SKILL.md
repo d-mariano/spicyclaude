@@ -24,19 +24,18 @@ description: >
 - A claim is a command and its result. "It passes" names the command, the commit and the count
 - Say what was not checked as plainly as what was
 - A test is trusted once it has been seen to fail
-- Never call work done on a check that is red or was not run. Stop, and say where it stands
+- Never call work done on a check that is red or was not run. Say where it stands
 
 ## Tests
 
-- The test comes first and says what done means. Never weaken or skip a test to get green
+- For a change in behaviour, the test comes first and says what done means. Never weaken or skip a test to get green
 - Test from outside, through the door a caller uses
-- Use the real thing where it fits in a container, such as a database. Fake only what cannot, such as a paid or outside service
-- A rule that matters is a check, not a sentence: if a doc says "never", some check fails when it happens
+- When you add a rule that a machine can check, add the check with it
 
 ## Working unattended
 
-- With nobody there to ask, decide what can be undone and log the question, the choice and the reason. Stop only for what cannot be undone
-- Keep state in the repository: plans, decisions, progress. A new session has to be able to carry on from files alone
+- With nobody there to ask and no question policy in force, decide what can be undone and log the question, the choice and the reason. Stop only for what cannot be undone
+- Keep plans, decisions and progress in files where the run keeps them, so that a new session can carry on from files alone. Commit them only where the project does
 
 ## Code Intelligence
 
