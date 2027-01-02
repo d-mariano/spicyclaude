@@ -39,7 +39,7 @@ like any other. `<scripts>` below is the folder `ship-it` names.
 5. **Update the pull request.** Once the story is done, push with `git push origin <head>`, never
    with force: the one forced push of a run is step 2's. The description has to be true of the whole pull request as it now stands. So `pr-body.md` is the
    description `pr_notes.py` printed, with every statement this round made false corrected and its
-   test results replaced, and a section "Changed after review notes" with one line per note: its
+   test results replaced, and a section "Changed after review notes", after "How", with one line per note: its
    link, what changed or the answer, and the commit. Keep that section's earlier lines: a linked
    note counts as handled. Send it with
 

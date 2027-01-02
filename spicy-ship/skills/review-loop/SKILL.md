@@ -6,8 +6,9 @@ user-invocable: false
 
 # Review loop
 
-One reviewer and one fixer alternate until nothing at or above the severity floor remains, the
-round budget runs out, or the two stop making progress. The loop decision is never made by a
+One reviewer and one fixer alternate until nothing at or above `min_severity` remains, the round
+budget runs out, or the two stop making progress. On code, the lesser findings then get one pass of
+their own, `FIX_ADVISORY`. The loop decision is never made by a
 model: `review_gate.py` computes it from the findings file.
 
 ## Configuration
@@ -21,7 +22,7 @@ only consumes its output.
 |---|---|---|
 | `max_rounds` | 1 for the plan, 3 for the code | Reviewer rounds before `EXHAUSTED` |
 | `min_severity` | `High` | Lowest severity that forces another round |
-| `fix_floor` | `Medium` | Lowest severity the fixer is handed; never causes a re-review on its own |
+| `fix_floor` | `Medium` | Lowest severity the fixer is handed. On code, findings from here up to `min_severity` get one fixer run of their own, once for each story while a round is left, and a re-review if it changed the code; on a plan they never cause a re-review |
 
 ## Severity and confidence
 
@@ -82,12 +83,27 @@ Rules the gate enforces:
 ```
 for round in 1..max_rounds:
     reviewer writes <phase>-review-r<round>.json (round 1 has no prior)
-    decision = review_gate.py <current> [--prior <previous> --fixes <previous fixes>] --max-rounds N --min-severity S --fix-floor F
-    PASS      -> stop; the gate is green
-    EXHAUSTED -> stop; proceed or block per the outcomes table
-    STALLED   -> stop; reviewer and fixer disagree
-    CONTINUE  -> fixer applies decision.fixable by id, records fixed or rejected-with-reason
+    decision = review_gate.py <current> --phase <phase> [--prior <previous> --fixes <previous fixes>] --max-rounds N --min-severity S --fix-floor F
+    PASS         -> stop; the gate is green
+    EXHAUSTED    -> stop; proceed or block per the outcomes table
+    STALLED      -> stop; reviewer and fixer disagree
+    CONTINUE     -> fixer applies decision.fixable by id, records fixed or rejected-with-reason
+    FIX_ADVISORY -> the fixer as for CONTINUE, then the gate again with --after-fixer, not a new round
+    REVIEW_FIXES -> the next round
 ```
+
+`FIX_ADVISORY` comes from the code gate only: nothing blocks, the `advisory` list is not empty, and a
+round is left to check the fixes. A story gets it in one round. The gate writes that round as
+`advisory_round` in `ship-state.json`, beside the findings file, and reads it back, so the same
+round asked again after an interruption gets the same answer and a later round does not.
+
+When that fixer has returned, the same gate call with `--after-fixer=done` or
+`--after-fixer=failed` compares the committed code with the commit that was reviewed. Code that is
+unchanged, because the fixer rejected every finding or failed and undid its work, is the code that
+passed: the answer is `PASS`, with no second review. `REVIEW_FIXES` means the code changed and
+the next round checks it, after which the loop goes on as usual: a blocking finding there is
+`CONTINUE` while the budget lasts. A fixer that failed and left a change is an error, since
+nothing ships unreviewed.
 
 `STALLED` fires when every blocking finding this round repeats one from the previous round, by id
 or by fingerprint, and the fixer recorded `rejected` for each of them. That is a disagreement, and
@@ -101,7 +117,10 @@ change them.
 
 | Outcome | What the orchestrator does |
 |---|---|
-| `PASS` | proceed; the decision's `advisory` findings, the fixable ones that do not block, stay unfixed unless the orchestrator hands them to the fixer once, as `ship-pipeline` does for a plan |
+| `FIX_ADVISORY` | not an end: run the fixer, then the gate with `--after-fixer` |
+| `REVIEW_FIXES` | not an end: run the next round |
+| `PASS` on the plan | proceed; the orchestrator hands the decision's `advisory` findings, the fixable ones that do not block, to the fixer once without a re-review, as `ship-pipeline` says |
+| `PASS` on the code | proceed; `advisory` findings left here stay unfixed, and `advisory_note` is the reason: the one advisory pass was used, its fixer failed or changed nothing, or no round was left to check a fix |
 | `EXHAUSTED`, no `Critical` | proceed; the blocking findings stay unresolved, unless the orchestrator hands them to the fixer once without a re-review, as `ship-pipeline` does for a plan |
 | `EXHAUSTED`, `critical: true` | mark the story blocked; never open the PR |
 | `STALLED` | mark the story blocked |

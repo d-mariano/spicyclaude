@@ -45,7 +45,7 @@ the task number: the planner owns that field, and a silent skip would hide a pla
    `context/`; the story's artifacts are not part of its code. Then mark the parent `[x]`.
 3. Add newly discovered tasks under the parent they belong to. Keep the plan's Files list accurate.
 4. Record progress in `/context/[nnn]-{slug}/progress-[nnn].md`: task, commit hash, the plan's
-   test commands, verbatim, and each result. The full suite is every command in the plan's
+   test commands, verbatim, each result, and any command you could not run, with why. The full suite is every command in the plan's
    `## Test commands` section; run those and no other, and never edit that section.
 
 Tests must be run, not described. Keep each exact command and the summary line of its output for

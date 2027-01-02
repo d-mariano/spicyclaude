@@ -14,7 +14,7 @@ reach the user, from the mode resolved by `ship_config.py`.
 
 | Mode | Agent behavior | Orchestrator behavior |
 |---|---|---|
-| `auto` (default) | decide: take the option you lean to, append it to `decisions.md`, continue. Return a guarded question (below), and only that, with or without a recommendation | run `question_gate.py` on whatever an agent returned all the same; copy `decisions.md` into the PR body under "Decisions made autonomously" |
+| `auto` (default) | decide: take the option you lean to, append it to `decisions.md`, continue. Return a guarded question (below), and only that, with or without a recommendation | run `question_gate.py` on whatever an agent returned all the same; copy `decisions.md` into the PR body's folded "Decisions made alone" record |
 | `raise` | stop and return `NEEDS_INPUT` with the questions | ask at once, write `answers.json`, resume the same agent |
 
 In `auto` mode the user is away and has said so. A question that is not guarded is decided: with
@@ -144,8 +144,7 @@ file, which replaces what earlier phases logged:
 
 The PR body copies this file verbatim so reviewers can object in review, which is the cheapest
 place to revisit a call that was made without them. A question whose answer was the defer option is
-logged with `deferred` as its choice, and the PR body lists it under "Stakeholder decisions needed
-before merge".
+logged with `deferred` as its choice, and the PR body lists it under "Needs your decision".
 
 ## Resuming after an answer
 
