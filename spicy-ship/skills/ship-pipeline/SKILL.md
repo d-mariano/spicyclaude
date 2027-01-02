@@ -191,19 +191,32 @@ both named. Any other gate outcome, or a `FAILED` phase, leaves the story blocke
 
 For a finished story, write `pr-title.txt`, the story's title on one line and nothing else, and
 `pr-body.md` in the context folder, and set `status: done`. The pull request reads both from
-these files. The body's
-sections, in order: Summary, "Stakeholder decisions needed before merge" listing every question the
-user deferred, from `answers.json`, and what the plan's section of that name holds, the plan's AC trace table, "Decisions made autonomously" copied
-verbatim from `decisions.md`, "Advisory findings", never worked out by hand: the `advisory` list of the plan gate's final
-decision, each with the fixer's `fixed` or `rejected`; every id in `code-fixes-r{advisory_round}.json`
-when the story has an `advisory_round` and that file exists, each with `fixed` or `rejected` and the fixer's reason
-from the latest `code-fixes-r{n}.json` that names it; and
-the `advisory` list of the code gate's final decision, each with the decision's `advisory_note`, and a failed fixer's summary where there is one. A
-finding in both lists is one entry with both, "Unresolved findings" listing the blocking findings of any gate
-that ended `EXHAUSTED`, with their ids, the plan gate's each with the fixer's `fixed` or `rejected`
-and a note that the fix was not reviewed, "Low findings, not fixed" listing the `below_floor` list of
-each gate's final decision with title and location, and each test command with its result line. Omit an empty
-section. When your harness gives you an attribution for pull requests, it goes last. A blocked story gets no `pr-body.md`.
+these files. A blocked story gets no `pr-body.md`.
+
+`Skill(spicy-skills:pull-request)` gives the body's layout; if the call fails, the story is blocked
+naming the skill. Fill its parts from these, and never work a list out by hand:
+
+| Part | From |
+|---|---|
+| The statement, Why | `story.md` |
+| Needs your decision | every question the user deferred, from `answers.json`, and what the plan's "Stakeholder decisions needed before merge" section holds |
+| How | the plan and `git diff <base_sha>..HEAD` |
+| Shown | each command in `test_commands` with its result line from your own run |
+| Not shown | each criterion whose row in the plan's AC trace table names no test, a code review whose envelope says `single-pass:`, and what the executor's `progress-[nnn].md` says it could not run |
+| Unresolved | the blocking findings of any gate that ended `EXHAUSTED`, with their ids, the plan gate's each with the fixer's `fixed` or `rejected` and a note that the fix was not reviewed |
+
+The records, each folded shut, in this order:
+
+- **Criteria and their tests**: the plan's AC trace table.
+- **Decisions made alone**: `decisions.md`, verbatim.
+- **Advisory findings**: the `advisory` list of the plan gate's final decision, each with the
+  fixer's `fixed` or `rejected`; every id in `code-fixes-r{advisory_round}.json` when the story has
+  an `advisory_round` and that file exists, each with `fixed` or `rejected` and the fixer's reason
+  from the latest `code-fixes-r{n}.json` that names it; and the `advisory` list of the code gate's
+  final decision, each with the decision's `advisory_note`, and a failed fixer's summary where there
+  is one. A finding in both lists is one entry with both.
+- **Low findings, not fixed**: the `below_floor` list of each gate's final decision, with title
+  and location.
 
 ## Rules
 

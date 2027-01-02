@@ -7,7 +7,7 @@ Ship stories unattended. `/spicy-ship:ship-it` takes one story: it explores, pla
 /plugin install spicy-ship --marketplace d-mariano/spicyclaude
 ```
 
-Depends on `spicy-skills` for the craft skills the planner, executor and fixer load and the principles the two reviewers start with, and on `spicy-review` for the severity rubric and the reviewer agents.
+Depends on `spicy-skills` for the craft skills the planner, executor and fixer load, the principles the two reviewers start with and the layout of a story's pull request, and on `spicy-review` for the severity rubric and the reviewer agents.
 
 ## Usage
 

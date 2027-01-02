@@ -144,8 +144,7 @@ file, which replaces what earlier phases logged:
 
 The PR body copies this file verbatim so reviewers can object in review, which is the cheapest
 place to revisit a call that was made without them. A question whose answer was the defer option is
-logged with `deferred` as its choice, and the PR body lists it under "Stakeholder decisions needed
-before merge".
+logged with `deferred` as its choice, and the PR body lists it under "Needs your decision".
 
 ## Resuming after an answer
 

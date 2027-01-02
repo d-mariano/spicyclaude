@@ -41,6 +41,10 @@ After writing or editing code, check LSP diagnostics where there are any, and fi
 - Don't enumerate every file or describe what code does — readable code speaks for itself
 - Avoid brittle facts that change with normal edits (test counts, function counts, exhaustive lists). If editing code routinely forces a CLAUDE.md update, the CLAUDE.md is wrong
 
+## Pull requests
+
+Before opening a pull request or rewriting its description, load `spicy-skills:pull-request` and use its layout.
+
 ## Commit Protocol
 
 Use conventional commits (`feat:`, `fix:`, `refactor:`, etc.):
