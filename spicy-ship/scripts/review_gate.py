@@ -8,10 +8,11 @@ Violations exit 2 so a SubagentStop hook can reuse this script unchanged.
 With `--phase code` it also keeps the story's one advisory pass in the ship-state.json
 beside the findings file: FIX_ADVISORY writes `advisory_round` and `advisory_head`, the
 commit that was reviewed. The same round asked again gets the same answer. Once the fixer
-of that pass has returned, `--after-fixer=done|failed` compares the code with
-`advisory_head`. Unchanged code needs no second review, so the answer is PASS and
-`advisory_result` is written. Changed code is REVIEW_FIXES after a fixer that finished, and
-an error after one that failed, so that nothing unreviewed ships.
+of that pass has returned, `--after-fixer=done|failed` compares the committed code with
+`advisory_head` and writes `advisory_result`. Unchanged code needs no second review, so
+the answer is PASS. Changed code is REVIEW_FIXES after a fixer that finished, and an error
+after one that failed, so that nothing unreviewed ships. Only commits are compared, since
+only commits ship: a file left uncommitted or untracked does not count as a change.
 """
 
 import argparse
@@ -32,6 +33,7 @@ ADVISORY_NOTES = {
     "failed": "not fixed: the fixer of the advisory pass failed",
     "unchanged": "not fixed: the fixer of the advisory pass changed nothing",
 }
+ADVISORY_RESULTS = (*ADVISORY_NOTES, "changed")
 PRIOR_STATUSES = ("resolved", "unresolved", "regressed")
 RESOLUTIONS = ("fixed", "rejected")
 REPORT_KEYS = ("reviewer", "target", "round", "prior_findings", "findings")
@@ -266,8 +268,8 @@ def _load_state(path):
     used = state.get("advisory_round")
     if used is not None and (type(used) is not int or used < 1):
         raise GateError(f"{path}: advisory_round must be null or a round number, not {used!r}")
-    if state.get("advisory_result") not in (None, *ADVISORY_NOTES):
-        raise GateError(f"{path}: advisory_result must be null or one of {tuple(ADVISORY_NOTES)}")
+    if state.get("advisory_result") not in (None, *ADVISORY_RESULTS):
+        raise GateError(f"{path}: advisory_result must be null or one of {ADVISORY_RESULTS}")
     return state
 
 
@@ -282,19 +284,32 @@ def _git(folder, *args, ok=(0,)):
 def _after_fixer(state, current_round, folder, how):
     """Return how the advisory pass's fixer left the code: "changed", "unchanged" or "failed".
 
-    The code is compared with the reviewed commit and not the commit ids, so a commit that was
-    reverted counts as no change. A fixer that failed and left a change is an error.
+    The committed code is compared with the reviewed commit and not the commit ids, so a commit
+    that was reverted counts as no change. A fixer that failed and left a change is an error.
     """
     if state.get("advisory_round") != current_round:
-        raise GateError(f"--after-fixer: round {current_round} did not have the advisory pass")
+        raise GateError(f"{STATE_FILE}: --after-fixer, but round {current_round} is not recorded as the advisory pass")
     reviewed = state.get("advisory_head")
     if not isinstance(reviewed, str) or reviewed.startswith("-"):
         raise GateError(f"{STATE_FILE}: advisory_head must be the reviewed commit, not {reviewed!r}")
-    if _git(folder, "diff", "--quiet", reviewed, "--", ok=(0, 1)).returncode == 0:
+    if _git(folder, "diff", "--quiet", reviewed, "HEAD", "--", ok=(0, 1)).returncode == 0:
         return "failed" if how == "failed" else "unchanged"
     if how == "failed":
         raise GateError(f"the fixer failed and left changes that nobody reviewed since {reviewed}")
     return "changed"
+
+
+def _refuse_a_second_pass(folder, current_round):
+    """Raise when a fixer has already answered this round, so the record of its pass was lost.
+
+    Recording the pass again would take that fixer's commits for the reviewed code.
+    """
+    for name in (f"code-fixes-r{current_round}.json", f"reply-code-fixes-r{current_round}.json"):
+        if (folder / name).exists():
+            raise GateError(
+                f"{STATE_FILE}: round {current_round} has {name} but no advisory_round; "
+                "the advisory keys were lost, so restore them or run the next round"
+            )
 
 
 def main(argv=None):
@@ -318,7 +333,7 @@ def main(argv=None):
         if args.after_fixer and result_of_pass is None:
             _validate_report(current, "current")
             result_of_pass = _after_fixer(state, current["round"], state_path.parent, args.after_fixer)
-            record = {"advisory_result": result_of_pass} if result_of_pass != "changed" else {}
+            record = {"advisory_result": result_of_pass}
         result = decide(
             current,
             _load(args.prior) if args.prior else None,
@@ -331,6 +346,7 @@ def main(argv=None):
             advisory_result=result_of_pass,
         )
         if result["outcome"] == "FIX_ADVISORY" and state.get("advisory_round") is None:
+            _refuse_a_second_pass(state_path.parent, result["round"])
             record = {"advisory_round": result["round"], "advisory_head": _git(state_path.parent, "rev-parse", "HEAD").stdout.strip()}
     except GateError as exc:
         print(f"review_gate: {exc}", file=sys.stderr)

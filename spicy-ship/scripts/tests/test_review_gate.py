@@ -193,6 +193,16 @@ class AdvisoryPassTest(unittest.TestCase):
         self.assertEqual((result["outcome"], result["advisory"]), ("EXHAUSTED", ["F2"]))
         self.assertIn("no round left", result["advisory_note"])
 
+    def test_a_blocking_round_with_a_medium_goes_on_as_usual_and_keeps_the_pass(self):
+        result = self.decide_code(report(1, [finding("F1", "High"), finding("F2", "Medium", title="Naming")]))
+        self.assertEqual((result["outcome"], result["advisory"], result["advisory_note"]), ("CONTINUE", ["F2"], None))
+
+    def test_a_stalled_round_with_a_medium_stays_stalled(self):
+        prior = report(1, [finding("F1", "High")])
+        current = report(2, [finding("F1", "High"), finding("F2", "Medium", title="Naming")], prior=[{"id": "F1", "status": "unresolved"}])
+        result = self.decide_code(current, prior, rejected("F1"))
+        self.assertEqual((result["outcome"], result["advisory_note"]), ("STALLED", None))
+
     def test_pass_without_advisory_is_a_plain_pass(self):
         result = self.decide_code(report(1, [finding("F1", "Low")]))
         self.assertEqual((result["outcome"], result["advisory_note"]), ("PASS", None))
@@ -268,6 +278,7 @@ class AdvisoryStateTest(unittest.TestCase):
         self.assertEqual((result["outcome"], result["advisory"]), ("PASS", ["F1"]))
         self.assertIn("fixer of the advisory pass failed", result["advisory_note"])
         self.assertEqual(self.gate(self.first), result)
+        self.assertEqual(self.gate(self.first, "--after-fixer", "done"), result)
 
     def test_a_failed_fixer_that_reverted_its_commit_left_the_reviewed_code(self):
         self.gate(self.first)
@@ -277,12 +288,25 @@ class AdvisoryStateTest(unittest.TestCase):
 
     def test_a_failed_fixer_that_left_something_unreviewed_does_not_pass(self):
         self.gate(self.first)
-        for leave in (lambda: (self.folder / "code.txt").write_text("half a fix"), lambda: self.commit("half a fix")):
-            leave()
-            code, out, err = run_main([self.first, "--after-fixer", "failed"], "code")
-            self.assertEqual((code, out), (2, ""))
-            self.assertIn(f"nobody reviewed since {self.head}", err)
+        self.commit("half a fix")
+        code, out, err = run_main([self.first, "--after-fixer", "failed"], "code")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn(f"nobody reviewed since {self.head}", err)
         self.assertNotIn("advisory_result", self.state())
+
+    def test_a_file_that_was_never_committed_is_not_a_change(self):
+        (self.folder / "code.txt").write_text("left by a test run before the pass")
+        self.gate(self.first)
+        self.assertEqual(self.gate(self.first, "--after-fixer", "failed")["outcome"], "PASS")
+
+    def test_a_pass_whose_record_was_lost_is_not_recorded_again(self):
+        self.gate(self.first)
+        self.commit("a fix nobody reviewed")
+        self.write("reply-code-fixes-r1.json", {"status": "DONE"})
+        self.write("ship-state.json", {"slug": "012-auth"})
+        code, out, err = run_main([self.first], "code")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("ship-state.json: round 1 has reply-code-fixes-r1.json but no advisory_round", err)
 
     def test_a_fixer_that_changed_nothing_ends_the_loop_without_a_second_review(self):
         self.gate(self.first)
@@ -294,8 +318,9 @@ class AdvisoryStateTest(unittest.TestCase):
     def test_a_fixer_that_changed_the_code_gets_its_fixes_reviewed(self):
         self.gate(self.first)
         self.commit("a fix")
-        self.assertEqual(self.gate(self.first, "--after-fixer", "done")["outcome"], "REVIEW_FIXES")
-        self.assertNotIn("advisory_result", self.state())
+        result = self.gate(self.first, "--after-fixer", "done")
+        self.assertEqual(result["outcome"], "REVIEW_FIXES")
+        self.assertEqual(self.gate(self.first), result)
         self.assertEqual(self.gate(*self.second_round())["outcome"], "PASS")
 
     def test_after_fixer_is_refused_outside_the_advisory_pass(self):
@@ -303,7 +328,7 @@ class AdvisoryStateTest(unittest.TestCase):
         for phase in ("plan", "code"):
             code, _, err = run_main([high, "--after-fixer", "done"], phase)
             self.assertEqual(code, 2)
-            self.assertIn("did not have the advisory pass", err)
+            self.assertIn("is not recorded as the advisory pass", err)
 
     def test_a_lost_or_unknown_reviewed_commit_fails_loud_naming_the_state_file(self):
         self.gate(self.first)
