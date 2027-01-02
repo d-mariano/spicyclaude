@@ -211,7 +211,7 @@ naming the skill. Fill its parts from these, and never work a list out by hand:
 | Needs your decision | every question the user deferred, from `answers.json`, and what the plan's "Stakeholder decisions needed before merge" section holds |
 | How | the plan and `git diff <base_sha>..HEAD` |
 | Shown | each command in `test_commands` with its result line from your own run |
-| Not shown | each criterion whose row in the plan's AC trace table names no test, a code review whose envelope says `single-pass:`, and what the executor's `progress-[nnn].md` says it could not run |
+| Not shown | each criterion whose row in the plan's AC trace table names no test, a code review whose envelope says `single-pass:`, and what the executor's `progress-[nnn].md` says it could not run. When all three are empty, say what the test commands do not cover |
 | Unresolved | the blocking findings of any gate that ended `EXHAUSTED`, with their ids, the plan gate's each with the fixer's `fixed` or `rejected` and a note that the fix was not reviewed |
 
 The records, each folded shut, in this order:

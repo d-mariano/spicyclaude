@@ -36,6 +36,8 @@ The **[spicy-skills](spicy-skills/)** plugin holds the craft skills `/execute`, 
 
 Skills in the plugin:
 
+- **[engineering-principles](spicy-skills/skills/engineering-principles/)** — The principles for code, documentation and commits that the plugins work by.
+- **[pull-request](spicy-skills/skills/pull-request/)** — The layout of a pull request's description.
 - **[test-driven-development](spicy-skills/skills/test-driven-development/)** — RED/GREEN/REFACTOR cycle, test-double guidance, anti-patterns. Loaded unconditionally during implementation.
 - **[python-development](spicy-skills/skills/python-development/)** — Python typing, structure, tooling (uv, ruff, mypy, pytest).
 - **[terraform-development](spicy-skills/skills/terraform-development/)** — Modules, state, security, testing.

@@ -1,7 +1,7 @@
 {
   "name": "spicy-skills",
   "version": "1.3.0",
-  "description": "Craft skills loaded by planners and executors: engineering-principles, test-driven-development, python-development, terraform-development.",
+  "description": "Craft skills loaded by planners and executors: engineering-principles, pull-request, test-driven-development, python-development, terraform-development.",
   "author": {
     "name": "dave",
     "email": "developer.dave@outlook.com"

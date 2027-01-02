@@ -12,7 +12,7 @@ description: >
 
 A description is read twice: in ten seconds by someone deciding whether to look, and in full by the
 person reviewing. Write it in that order. It is true of the whole pull request as it stands, so
-rewrite it when you push more; how the branch got here belongs in the commits.
+rewrite it when you push more; how the branch got here belongs in the commits. The one exception is a section another skill keeps in the description for a script to read, such as `ship-it`'s "Changed after review notes".
 
 ## Title
 
